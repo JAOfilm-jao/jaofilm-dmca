@@ -108,10 +108,15 @@ def classify_email(sender: str, subject: str, body: str) -> str:
         # 移除確認：Google 搜尋已將 URL 從索引移除
         if re.search(
             r"we.ll remove these urls|remove these urls from our search results|"
-            r"remove the following urls|will be removed from our search",
+            r"remove the following urls|will be removed from our search|"
+            r"從搜尋結果中移除|移除這些網址|移除下列網址",
             body_l
         ):
             return "google_removed"
+        # 拒絕：Google 決定不處理（2026-12-11 策略 v1：列給 Wilson 決定要不要重送）
+        if re.search(r"decided not to take action|not to remove|we are unable to|不採取任何行動|不會移除|無法移除",
+                     body_l):
+            return "google_rejected"
         return "cf_receipt"  # 其他 Google 信（收件確認等）
 
     # Cloudflare 信件
@@ -348,7 +353,39 @@ def scan_once(service, dry_run=False) -> dict:
             stats["processed"] += 1
             continue
 
-        # ── Google 搜尋移除確認：驗證每個 URL ─────────────────────────────
+        # ── Google 處理結果（策略 v1）：每週貼的一張單會含多個案件，逐網址對回案件 ──
+        if kind in ("google_removed", "google_rejected"):
+            raw_urls = [u.rstrip('.,;)\n>') for u in re.findall(r'https?://\S+', body)
+                        if "google.com" not in u.lower() and "lumendatabase" not in u.lower()]
+            norms = {tracker.normalize_url(u) for u in raw_urls}
+            hits = [r for r in tracker.list_all()
+                    if r["status"] == "submitted" and tracker.normalize_url(r["url"]) in norms]
+            today_s = datetime.now().strftime('%Y-%m-%d')
+            rid_m = re.search(r'\[(\d+-\d+)\]', subject)
+            for r in hits:
+                if dry_run:
+                    continue
+                if rid_m and not r["google_report_id"]:
+                    tracker.set_google_report_id(r["id"], rid_m.group(1))
+                if kind == "google_removed":
+                    down = verify_url_down(r["url"])
+                    tracker.update(r["id"], "removed" if down else "closed",
+                                   (r["notes"] or "") + f" | Google 確認已從搜尋移除 {today_s}"
+                                   + ("，網頁也已下線" if down else "，網頁仍在（搜尋已清除）"))
+                    tracker.set_fields(r["id"], search_state="gone")
+                else:
+                    tracker.set_fields(r["id"], search_state="rejected")
+                    tracker.update(r["id"], r["status"], (r["notes"] or "") + f" | Google 拒絕 {today_s}")
+            print(f"      Google {'移除' if kind == 'google_removed' else '拒絕'}：信中 {len(norms)} 個網址，對到 {len(hits)} 件")
+            if hits or kind == "google_rejected":
+                mark_processed(msg_id)
+                stats["processed"] += 1
+                if kind == "google_removed":
+                    stats["removed"] += len(hits)
+                continue
+            # 對不到 v1 案件（舊案用舊邏輯）→ 往下走
+
+        # ── Google 搜尋移除確認：驗證每個 URL（舊案件相容） ─────────────────
         if kind == "google_removed":
             # 從 body 抓所有非 Google URL
             raw_urls = re.findall(r'https?://\S+', body)

@@ -19,106 +19,53 @@ from apscheduler.schedulers.background import BackgroundScheduler
 sys.path.insert(0, str(Path(__file__).parent))
 import tracker
 from investigate import investigate
-from generate import generate_host, generate_cloudflare, generate_google_checklist
+import filing
+import discover
 from config import LEGITIMATE_SOURCES
 
 app = Flask(__name__)
 scheduler = BackgroundScheduler()
 
 # ── 輔助：判斷案件的「下一步行動」 ─────────────────────────────────────────
-
-def _find_google_notice(case):
-    """
-    找對應的 Google notice 檔。優先順序：
-    1. case-ID 專屬命名：*_c{id}_google.txt（新格式，最精確）
-    2. URL 內容比對：檔案內含案件 URL（防同 domain 多案件互相干擾）
-    3. domain 命名 fallback：*_{domain}_google.txt（舊格式相容）
-    """
-    notice_dir  = Path(__file__).parent / "notices"
-    domain_safe = (case.get("domain") or "").replace(".", "_")
-    case_id     = case.get("id")
-    case_url    = case.get("url") or ""
-
-    # 1. case-ID 專屬命名（新格式）
-    if case_id:
-        hits = list(notice_dir.glob(f"*_c{case_id}_google.txt"))
-        if hits:
-            return hits[0]
-
-    # 2. URL 內容比對（最可靠的舊格式相容方式）
-    if case_url:
-        norm_url = case_url.split("?")[0].rstrip("/")  # 忽略 query string 比對
-        for f in sorted(notice_dir.glob("*google.txt"), reverse=True):  # 最新的優先
-            try:
-                text = f.read_text(encoding="utf-8", errors="ignore")
-                if case_url in text or norm_url in text:
-                    return f
-            except Exception:
-                pass
-
-    # 3. domain fallback（舊案件相容）
-    hits = list(notice_dir.glob(f"*_{domain_safe}_google.txt"))
-    if hits:
-        return sorted(hits)[-1]  # 最新的
-
-    hits = [f for f in notice_dir.glob("*google.txt") if domain_safe in f.name]
-    if hits:
-        return sorted(hits)[-1]
-
-    return None
-
+# type：human＝要你決定、paste＝在本週貼上清單裡、auto＝系統在等、done＝結束
 
 def next_action(case):
     import json as _json
     status = case["status"]
     notes  = case["notes"] or ""
+    state  = case.get("search_state")
 
-    # 待確認送出的草稿（X reply 等）
     if case.get("pending_action"):
         try:
             action = _json.loads(case["pending_action"])
-            label  = {"x_reply": "X DMCA 補件 — 待你確認送出"}.get(action.get("type"), "待確認動作")
+            label  = {"x_reply": "X 要求補件，草稿待你確認送出"}.get(action.get("type"), "待確認動作")
             return {"type": "human", "label": label, "color": "red", "pending": action}
         except Exception:
             pass
 
-    if status == "pending":
-        return {"type": "auto", "label": "待調查 + 寄信", "color": "yellow"}
-
-    if status == "submitted":
-        days = (date.today() - date.fromisoformat(case["date_submitted"] or date.today().isoformat())).days
-
-        # Twitter/X 平台：優先檢查線上表單是否送出
-        is_twitter = (case.get("platform") or "").lower() in ("twitter/x", "twitter", "x")
-        if is_twitter and not case.get("twitter_report_id"):
-            return {"type": "human", "label": "Twitter/X DMCA 表單待送出", "color": "red"}
-
-        # Twitter/X 案件不需要 Google DMCA（刪貼後 URL 自然失效）
-        if not is_twitter:
-            google_submitted = (
-                bool(case.get("google_report_id"))
-                or bool(re.search(r'\b\d+-\d{7,}\b', notes))
-                or "google dmca submitted" in notes.lower()
-            )
-            if not google_submitted:
-                google_notice = _find_google_notice(case)
-                if google_notice:
-                    return {"type": "human", "label": "Google DMCA 表單待送出", "color": "red",
-                            "notice": str(google_notice)}
-        # Razorblade 補件模式
-        if "補件" in notes or "razorblade" in notes.lower() or "missing" in notes.lower():
-            return {"type": "human", "label": "主機商要求補件", "color": "red"}
-        if days < 14:
-            return {"type": "auto", "label": f"等待回應（第 {days} 天）", "color": "yellow"}
-        return {"type": "human", "label": f"超過 {days} 天無回應，考慮追蹤", "color": "orange"}
-
     if status == "removed":
-        return {"type": "done", "label": "已下架 ✅", "color": "green"}
-
+        return {"type": "done", "label": "已下架", "color": "green"}
+    if status == "closed":
+        return {"type": "done", "label": "搜尋已清除", "color": "green"}
     if status == "ignored":
         return {"type": "done", "label": "已忽略", "color": "grey"}
+    if status == "pending":
+        return {"type": "auto", "label": "調查中", "color": "yellow"}
 
-    return {"type": "auto", "label": status, "color": "grey"}
+    days = (date.today() - date.fromisoformat(case["date_submitted"] or date.today().isoformat())).days
+    if filing.is_x(case.get("platform")):
+        if not case.get("twitter_report_id"):
+            return {"type": "human", "label": "X 表單待送出", "color": "red"}
+        return {"type": "auto", "label": f"X 已收件，等審查（第 {days} 天）", "color": "yellow"}
+    if "補件" in notes or "missing" in notes.lower():
+        return {"type": "human", "label": "主機商要求補件", "color": "red"}
+    if state == "rejected":
+        return {"type": "human", "label": "Google 拒絕，要不要申訴", "color": "orange"}
+    if state == "to_paste" or not case.get("google_pasted"):
+        return {"type": "paste", "label": "在本週 Google 清單", "color": "yellow"}
+    if state == "gone":
+        return {"type": "auto", "label": "搜尋已看不到，滿 30 天自動結案", "color": "yellow"}
+    return {"type": "auto", "label": f"已送 Google，等搜尋結果消失（第 {days} 天）", "color": "yellow"}
 
 
 def enrich_cases(rows):
@@ -219,21 +166,173 @@ def films_data():
         return jsonify([])
 
 
+GOOGLE_FORM = "https://reportcontent.google.com/forms/dmca_search"
+CATALOG_URL = "https://jaofilm.com/films/"
+BING_FORM   = "https://www.microsoft.com/en-us/concern/dmca"
+
+
+def _films_by(key):
+    try:
+        return {f[key]: f for f in json.loads(FILMS_CACHE.read_text(encoding="utf-8"))}
+    except Exception:
+        return {}
+
+
+def paste_groups(cases, engine):
+    """本週要貼的清單：依片分組。Google 表單每組要「著作說明＋授權範例網址＋侵權網址」。"""
+    col = "google_pasted" if engine == "google" else "bing_pasted"
+    by_slug, by_title = _films_by("id"), _films_by("title")
+    groups = {}
+    for c in cases:
+        if c["status"] not in ("submitted", "closed") or not c.get("search_state") or c.get(col):
+            continue
+        if filing.is_x(c.get("platform")):
+            continue
+        film = by_slug.get(c.get("film_slug")) or by_title.get(c.get("film_title")) or {}
+        url = c.get("film_url") or film.get("url") or CATALOG_URL
+        title = film.get("title") or ("JAOfilm 作品（未指定哪部）" if url == CATALOG_URL else c.get("film_title"))
+        g = groups.setdefault(url, {"title": title, "film_url": url, "ids": [], "urls": []})
+        g["ids"].append(c["id"])
+        for u in tracker.get_all_urls(c):
+            u = u.strip().rstrip(".,;)>]\"'")
+            if u.startswith("http") and not filing.is_legitimate(u):
+                g["urls"].append(u)
+    out = []
+    for g in groups.values():
+        g["urls"] = list(dict.fromkeys(g["urls"]))
+        if g["film_url"] == CATALOG_URL:
+            g["description"] = (f"Original adult films produced and owned by JAOfilm (catalog: {CATALOG_URL}). "
+                                "The listed pages host unauthorized copies of these films.")
+        else:
+            g["description"] = (f'Original adult film "{g["title"]}", produced and owned by JAOfilm. '
+                                f'Official page: {g["film_url"]}. The listed pages host unauthorized copies of this film.')
+        out.append(g)
+    return sorted(out, key=lambda g: -len(g["urls"]))
+
+
+def score_rows():
+    rows = tracker.query("SELECT date, film_slug, film_title, n_pirate FROM scores ORDER BY date")
+    if not rows:
+        return [], None
+    dates = sorted({r["date"] for r in rows})
+    latest, prev = dates[-1], (dates[-2] if len(dates) > 1 else None)
+    cur = {r["film_slug"]: r for r in rows if r["date"] == latest}
+    old = {r["film_slug"]: r["n_pirate"] for r in rows if r["date"] == prev} if prev else {}
+    out = [{"title": r["film_title"], "n": r["n_pirate"], "prev": old.get(slug)} for slug, r in cur.items()]
+    return sorted(out, key=lambda x: (-x["n"], x["title"])), latest
+
+
 @app.route("/")
 def index():
     rows  = tracker.list_all()
     cases = enrich_cases(rows)
+    flat  = [dict(r) for r in rows]
 
-    need_human = [c for c in cases if c["action"]["type"] == "human"]
-    in_progress = [c for c in cases if c["action"]["type"] in ("auto", "yellow")]
+    decide_cases = [c for c in cases if c["action"]["type"] == "human"]
+    candidates = [dict(r) for r in tracker.query(
+        "SELECT * FROM candidates WHERE status='new' ORDER BY film_title IS NULL, film_title, domain, rank")]
+    in_progress = [c for c in cases if c["action"]["type"] in ("auto", "paste")]
     done = [c for c in cases if c["action"]["type"] == "done"]
+    scores, score_date = score_rows()
+    totals = {
+        "removed": sum(1 for r in flat if r["status"] == "removed"),
+        "closed":  sum(1 for r in flat if r["status"] == "closed"),
+        "open":    sum(1 for r in flat if r["status"] in ("pending", "submitted")),
+    }
+    last_run = None
+    log = Path(__file__).parent / "logs" / "discover.log"
+    if log.exists() and log.read_text().strip():
+        last_run = json.loads(log.read_text().strip().splitlines()[-1])
 
     return render_template("index.html",
-        need_human=need_human,
-        in_progress=in_progress,
-        done=done,
-        total=len(cases),
+        candidates=candidates, decide_cases=decide_cases,
+        google_groups=paste_groups(flat, "google"), bing_groups=paste_groups(flat, "bing"),
+        google_form=GOOGLE_FORM, bing_form=BING_FORM,
+        scores=scores, score_date=score_date, totals=totals, last_run=last_run,
+        in_progress=in_progress, done=done,
+        sites=[dict(r) for r in tracker.query("SELECT * FROM sites ORDER BY policy, domain")],
+        serp_ready=bool(discover.load_env().get("DATAFORSEO_LOGIN")),
     )
+
+
+@app.route("/candidate/<int:cand_id>", methods=["POST"])
+def decide_candidate(cand_id):
+    """候選處理：confirm＝是盜版（建案，等同簽署侵權聲明）、reject＝不是、benign＝整站都不是盜版站"""
+    data = request.get_json(force=True)
+    decision = data.get("decision")
+    rows = tracker.query("SELECT * FROM candidates WHERE id=?", (cand_id,))
+    if not rows:
+        return jsonify({"error": "找不到候選"}), 404
+    cand = dict(rows[0])
+    today = date.today().isoformat()
+    if decision == "confirm":
+        film = _films_by("id").get(data.get("film_slug") or cand.get("film_slug")) or {}
+        if filing.find_duplicate(cand["url"]):
+            tracker.execute("UPDATE candidates SET status='confirmed', decided_date=? WHERE id=?", (today, cand_id))
+            return jsonify({"ok": True, "message": "已有案件"})
+        tracker.execute("UPDATE candidates SET status='filing', decided_date=? WHERE id=?", (today, cand_id))
+
+        def work():
+            try:
+                cid = filing.file_case(cand["url"], film.get("title") or cand.get("film_title") or "JAOfilm series",
+                                       film_url=film.get("url") or cand.get("film_url"),
+                                       film_slug=film.get("id") or cand.get("film_slug"), source="巡查")
+                tracker.execute("UPDATE candidates SET status='confirmed', case_id=? WHERE id=?", (cid, cand_id))
+            except Exception as e:
+                tracker.execute("UPDATE candidates SET status='new' WHERE id=?", (cand_id,))
+                print(f"[candidate error] {cand['url']}: {e}")
+
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+        return jsonify({"ok": True})
+    if decision in ("reject", "benign"):
+        tracker.execute("UPDATE candidates SET status='rejected', decided_date=? WHERE id=?", (today, cand_id))
+        if decision == "benign":
+            filing.set_site_policy(cand["domain"], "benign", f"你標記整站不是盜版 {today}", auto=0)
+            tracker.execute("UPDATE candidates SET status='rejected', decided_date=? WHERE domain=? AND status='new'",
+                            (today, cand["domain"]))
+        return jsonify({"ok": True})
+    return jsonify({"error": "decision 不對"}), 400
+
+
+@app.route("/pasted", methods=["POST"])
+def mark_pasted():
+    """你在 Google／Bing 表單送出後按「已送出」：這批案件記上日期"""
+    data = request.get_json(force=True)
+    engine = data.get("engine")
+    ids = [int(i) for i in data.get("ids") or []]
+    if engine not in ("google", "bing") or not ids:
+        return jsonify({"error": "參數不對"}), 400
+    today = date.today().isoformat()
+    for cid in ids:
+        if engine == "google":
+            tracker.set_fields(cid, google_pasted=today, search_state="pasted")
+        else:
+            tracker.set_fields(cid, bing_pasted=today)
+    return jsonify({"ok": True, "count": len(ids)})
+
+
+@app.route("/site-policy", methods=["POST"])
+def site_policy_route():
+    data = request.get_json(force=True)
+    domain, policy = (data.get("domain") or "").strip(), data.get("policy")
+    if not domain or policy not in ("email", "search_only", "benign"):
+        return jsonify({"error": "參數不對"}), 400
+    filing.set_site_policy(domain, policy, f"你手動設定 {date.today().isoformat()}", auto=0)
+    return jsonify({"ok": True})
+
+
+@app.route("/google-rejected/<int:case_id>", methods=["POST"])
+def google_rejected(case_id):
+    """Google 拒絕後你的決定：resend＝放回下週清單、drop＝不追了（忽略）"""
+    choice = request.get_json(force=True).get("choice")
+    if choice == "resend":
+        tracker.set_fields(case_id, search_state="to_paste", google_pasted=None)
+    elif choice == "drop":
+        tracker.update(case_id, "ignored")
+    else:
+        return jsonify({"error": "choice 不對"}), 400
+    return jsonify({"ok": True})
 
 
 @app.route("/add", methods=["POST"])
@@ -241,85 +340,26 @@ def add_case():
     url        = request.form.get("url", "").strip()
     film_title = request.form.get("film_title", "JAOfilm series").strip()
     film_url   = request.form.get("film_url", "").strip() or None
+    film_slug  = request.form.get("film_slug", "").strip() or None
 
     if not url:
         return jsonify({"error": "URL 不能為空"}), 400
 
-    # 重複 URL 檢查（含 UTM 正規化：同一頁面不同追蹤參數視為重複）
-    norm_url = tracker.normalize_url(url)
-    existing = next(
-        (r for r in tracker.list_all()
-         if r["url"] == url or tracker.normalize_url(r["url"]) == norm_url),
-        None
-    )
-    if existing:
-        return jsonify({
-            "error": f"⚠️ 此 URL 已存在（案件 #{existing['id']}，狀態：{existing['status']}）",
-            "duplicate": True, "case_id": existing["id"]
-        }), 409
-
-    # 檢查是否合法來源
-    from urllib.parse import urlparse
-    domain = urlparse(url).netloc.lower().lstrip("www.")
-    if any(s in domain for s in LEGITIMATE_SOURCES):
+    dup = filing.find_duplicate(url)
+    if dup:
+        return jsonify({"error": f"此網址已有案件 #{dup['id']}（{dup['status']}）", "duplicate": True,
+                        "case_id": dup["id"]}), 409
+    if filing.is_legitimate(url):
         return jsonify({"error": "這是合法來源，不需要申訴"}), 400
 
-    # 背景調查（避免 request timeout）
-    def do_investigate():
+    def work():
         try:
-            inv = investigate(url)
-            case_id = tracker.add(url, film_title, inv, film_url=film_url)
-
-            today = date.today().strftime("%Y-%m-%d")
-            safe  = inv["domain"].replace(".", "_").replace("/", "_")
-            notices_dir = Path(__file__).parent / "notices"
-            os.makedirs(notices_dir, exist_ok=True)
-
-            is_platform = bool(inv.get("platform"))
-
-            if is_platform:
-                # 已知平台（Twitter/PH/XV 等）：只走平台 email，跳過 host/CF
-                p = inv["platform"]
-                if p.get("email"):
-                    from generate import generate_platform
-                    path = notices_dir / f"{today}_{safe}_platform.txt"
-                    path.write_text(generate_platform(
-                        url, inv["domain"], film_title, p["name"]))
-            else:
-                # 一般盜版網站：走 host + CF
-                if inv["abuse_emails"]:
-                    path = notices_dir / f"{today}_{safe}_host.txt"
-                    path.write_text(generate_host(url, inv["domain"], film_title,
-                        inv["hosting_org"], inv["abuse_emails"][0]))
-
-                if inv["is_cloudflare"]:
-                    path = notices_dir / f"{today}_{safe}_cloudflare.txt"
-                    path.write_text(generate_cloudflare(url, inv["domain"], film_title))
-
-            # Google DMCA：Twitter/X 平台不需要（刪貼後 URL 自然失效）
-            platform_name = (inv.get("platform") or {}).get("name", "") if inv.get("platform") else ""
-            if platform_name.lower() not in ("twitter/x", "twitter", "x"):
-                path = notices_dir / f"{today}_{safe}_c{case_id}_google.txt"
-                path.write_text(generate_google_checklist(url, film_title))
-
-            # 自動寄出 email notices
-            subprocess.run(
-                [sys.executable, "mailer.py", "--auto-send"],
-                capture_output=True, text=True,
-                cwd=str(Path(__file__).parent)
-            )
-
-            # 更新案件狀態為 submitted
-            tracker.update(case_id, "submitted",
-                           f"自動寄出 {'平台 email' if is_platform else 'host/CF email'} ({date.today().isoformat()})")
-
-            _notify("JAOfilm DMCA", f"新案件已調查完成：{inv['domain']}")
+            filing.file_case(url, film_title, film_url=film_url, film_slug=film_slug)
         except Exception as e:
-            print(f"[investigate error] {e}")
+            print(f"[file_case error] {url}: {e}")
 
     import threading
-    threading.Thread(target=do_investigate, daemon=True).start()
-
+    threading.Thread(target=work, daemon=True).start()
     return jsonify({"ok": True, "message": f"正在調查 {url}，稍後重新整理查看結果"})
 
 
@@ -330,59 +370,6 @@ def update_case(case_id):
     if status:
         tracker.update(case_id, status, notes or None)
     return redirect(url_for("index"))
-
-
-@app.route("/run-monitor", methods=["POST"])
-def run_monitor():
-    """手動觸發 monitor.py"""
-    result = subprocess.run(
-        [sys.executable, "monitor.py"],
-        capture_output=True, text=True,
-        cwd=str(Path(__file__).parent)
-    )
-    return jsonify({"output": result.stdout[-2000:] if result.stdout else "（無輸出）"})
-
-
-@app.route("/fill-google/<int:case_id>", methods=["POST"])
-def fill_google(case_id):
-    """觸發 google_dmca.py 填表"""
-    rows = tracker.list_all()
-    case = next((r for r in rows if r["id"] == case_id), None)
-    if not case:
-        return jsonify({"error": "案件不存在"}), 404
-
-    notice = _find_google_notice(dict(case))
-    if not notice:
-        return jsonify({"error": "找不到 Google notice 檔案"}), 404
-
-    # ── 重複 Google 送出防呆 ──────────────────────────────────────────────────
-    try:
-        from google_dmca import parse_notice as _parse_notice
-        notice_data = _parse_notice(str(notice))
-        notice_urls = notice_data.get("infringing_urls") or [notice_data.get("infringing_url")]
-        submitted   = tracker.get_google_submitted_urls()
-        conflicts   = [
-            f"case #{submitted[u][0]} report {submitted[u][1]}: {u}"
-            for u in notice_urls if u in submitted
-        ]
-        if conflicts:
-            # 回傳結構化資料供前端自動同步 report ID
-            structured = [
-                {"url": u, "existing_case_id": submitted[u][0], "report_id": submitted[u][1]}
-                for u in notice_urls if u in submitted
-            ]
-            return jsonify({
-                "error": "duplicate_google",
-                "conflicts": structured,
-            }), 409
-    except Exception as e:
-        print(f"[fill-google] pre-check 例外（跳過）: {e}")
-
-    subprocess.Popen(
-        ["/opt/homebrew/bin/python3.11", "google_dmca.py", str(notice), str(case_id)],
-        cwd=str(Path(__file__).parent)
-    )
-    return jsonify({"ok": True, "message": "已啟動 Google DMCA 填表，請查看 Chrome"})
 
 
 @app.route("/fill-twitter/<int:case_id>", methods=["POST"])
@@ -496,26 +483,13 @@ def reopen_case(case_id):
         con = sqlite3.connect(db_path)
         # 清除 date_removed + twitter_report_id，讓填表按鈕重新出現
         con.execute("UPDATE cases SET date_removed=NULL, twitter_report_id=NULL WHERE id=?", (case_id,))
+        # 非 X 案件：重新放進本週貼上清單
+        con.execute("UPDATE cases SET search_state='to_paste', google_pasted=NULL, bing_pasted=NULL "
+                    "WHERE id=? AND lower(coalesce(platform,'')) NOT IN ('twitter/x','twitter','x')", (case_id,))
         con.commit(); con.close()
     except Exception as e:
         print(f"[reopen] DB 清除失敗: {e}")
     return jsonify({"ok": True, "new_status": "submitted"})
-
-
-@app.route("/set-google-report/<int:case_id>", methods=["POST"])
-def set_google_report(case_id):
-    """手動設定 google_report_id（重複偵測時同步現有 report ID 用）"""
-    data      = request.get_json(force=True)
-    report_id = (data.get("report_id") or "").strip()
-    if not report_id:
-        return jsonify({"error": "report_id 不能為空"}), 400
-    tracker.set_google_report_id(case_id, report_id)
-    notes_add = f" | Google report ID 同步自重複偵測 {date.today().isoformat()}"
-    rows = tracker.list_all()
-    case = next((r for r in rows if r["id"] == case_id), None)
-    if case:
-        tracker.update(case_id, case["status"], (case["notes"] or "") + notes_add)
-    return jsonify({"ok": True})
 
 
 @app.route("/send-pending/<int:case_id>", methods=["POST"])
@@ -550,6 +524,7 @@ def add_bulk():
     urls       = [u.strip() for u in (data.get("urls") or []) if u.strip()][:20]
     film_title = data.get("film_title", "JAOfilm series").strip() or "JAOfilm series"
     film_url   = data.get("film_url", "").strip() or None
+    film_slug  = (data.get("film_slug") or "").strip() or None
 
     if not urls:
         return jsonify({"error": "沒有 URL"}), 400
@@ -558,137 +533,22 @@ def add_bulk():
     batch_id = f"b{date.today().strftime('%Y%m%d')}{uuid.uuid4().hex[:6]}" if len(urls) > 1 else None
 
     def process_all():
-        all_cases = tracker.list_all()
-        existing_urls  = {r["url"] for r in all_cases}
-        existing_norms = {tracker.normalize_url(r["url"]): r for r in all_cases}
         for url in urls:
             try:
-                norm = tracker.normalize_url(url)
-                if url in existing_urls or norm in existing_norms:
-                    dup = next(
-                        (r for r in all_cases if r["url"] == url or tracker.normalize_url(r["url"]) == norm),
-                        None
-                    )
-                    print(f"[bulk skip] #{dup['id']} 重複 URL: {url[:60]}")
+                if filing.find_duplicate(url) or filing.is_legitimate(url):
+                    print(f"[bulk skip] {url}")
                     continue
-                from urllib.parse import urlparse
-                domain = urlparse(url).netloc.lower().lstrip("www.")
-                if any(s in domain for s in LEGITIMATE_SOURCES):
-                    print(f"[bulk skip] {url} — 合法來源")
-                    continue
-                inv     = investigate(url)
-                case_id = tracker.add(url, film_title, inv, batch_id=batch_id, film_url=film_url)
-                today   = date.today().strftime("%Y-%m-%d")
-                safe    = inv["domain"].replace(".", "_").replace("/", "_")
-                notices_dir = Path(__file__).parent / "notices"
-                os.makedirs(notices_dir, exist_ok=True)
-                is_platform = bool(inv.get("platform"))
-                if is_platform:
-                    p = inv["platform"]
-                    if p.get("email"):
-                        from generate import generate_platform
-                        path = notices_dir / f"{today}_{safe}_platform.txt"
-                        path.write_text(generate_platform(url, inv["domain"], film_title, p["name"]))
-                else:
-                    if inv["abuse_emails"]:
-                        path = notices_dir / f"{today}_{safe}_host.txt"
-                        path.write_text(generate_host(url, inv["domain"], film_title,
-                            inv["hosting_org"], inv["abuse_emails"][0]))
-                    if inv["is_cloudflare"]:
-                        path = notices_dir / f"{today}_{safe}_cloudflare.txt"
-                        path.write_text(generate_cloudflare(url, inv["domain"], film_title))
-                # Twitter/X 平台不需要 Google DMCA notice
-                platform_name = (inv.get("platform") or {}).get("name", "") if inv.get("platform") else ""
-                if platform_name.lower() not in ("twitter/x", "twitter", "x"):
-                    path = notices_dir / f"{today}_{safe}_c{case_id}_google.txt"
-                    path.write_text(generate_google_checklist(url, film_title))
-                subprocess.run([sys.executable, "mailer.py", "--auto-send"],
-                    capture_output=True, text=True, cwd=str(Path(__file__).parent))
-                tracker.update(case_id, "submitted",
-                    f"批量送出 {date.today().isoformat()}")
-                print(f"[bulk] #{case_id} {inv['domain']} done")
+                filing.file_case(url, film_title, film_url=film_url, film_slug=film_slug, batch_id=batch_id)
             except Exception as e:
                 print(f"[bulk error] {url}: {e}")
 
     import threading
     threading.Thread(target=process_all, daemon=True).start()
-    return jsonify({"ok": True, "message": f"正在處理 {len(urls)} 個 URL，稍後重整查看結果"})
+    return jsonify({"ok": True, "message": f"正在處理 {len(urls)} 個網址，稍後重新整理查看結果"})
 
 
-@app.route("/google-dmca-reported", methods=["POST"])
-def google_dmca_reported():
-    """google_dmca.py 自動回報檢舉 ID"""
-    data = request.get_json(force=True)
-    case_id   = data.get("case_id")
-    report_id = data.get("report_id")
-    if not case_id or not report_id:
-        return jsonify({"error": "缺少 case_id 或 report_id"}), 400
-    tracker.set_google_report_id(int(case_id), report_id)
-    return jsonify({"ok": True, "report_id": report_id})
-
-
-def _ping_url(url: str) -> int:
-    """回傳 HTTP status code；連線失敗回傳負數"""
-    import requests as _req
-    try:
-        resp = _req.get(
-            url, timeout=12, allow_redirects=True,
-            headers={"User-Agent": (
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/124.0.0.0 Safari/537.36"
-            )},
-            verify=True,
-        )
-        return resp.status_code
-    except _req.exceptions.SSLError:
-        return -1
-    except _req.exceptions.Timeout:
-        return -2
-    except _req.exceptions.ConnectionError:
-        return -3
-    except Exception:
-        return -9
-
-def _code_to_verdict(code: int):
-    """(verdict, label) from HTTP status code"""
-    if code == 404:
-        return "removed", "404 — 已刪除"
-    if code == 410:
-        return "removed", "410 — 永久移除"
-    if code == 200:
-        return "up", "200 — 仍在線"
-    if code in (301, 302, 307, 308):
-        return "up", f"{code} — 重新導向（仍活著）"
-    if code == 403:
-        return "unknown", "403 — 拒絕存取（無法確認）"
-    if code == -1:
-        return "unknown", "SSL 錯誤（無法確認）"
-    if code == -2:
-        return "unknown", "連線逾時（無法確認）"
-    if code == -3:
-        return "check", "連線拒絕（可能下架，請手動確認）"
-    return "unknown", f"HTTP {code}（無法確認）"
-
-def _get_extra_urls_from_notice(case_id: int, domain: str) -> list:
-    """從 notice 檔案解析 extra URLs（DB 無記錄時的 fallback）"""
-    import re as _re
-    notices_dir = Path(__file__).parent / "notices"
-    domain_safe = (domain or "").replace(".", "_")
-    # 優先找 case-ID 命名的檔案
-    candidates = list(notices_dir.glob(f"*_c{case_id}_google.txt"))
-    if not candidates:
-        candidates = list(notices_dir.glob(f"*_{domain_safe}_google.txt"))
-    if not candidates:
-        return []
-    text = candidates[0].read_text(encoding="utf-8", errors="ignore")
-    urls = _re.findall(r'https?://\S+', text)
-    return [u.rstrip('.,;\n') for u in urls
-            if "google.com" not in u.lower() and "support.google" not in u.lower()]
-
-@app.route("/check-all", methods=["POST"])
 def check_all():
-    """ping 所有 submitted 案件的全部 URL（主 URL + extra_urls），回傳結果"""
+    """ping 所有 submitted 案件的全部 URL（主 URL + extra_urls）。每週排程跑。"""
     rows = tracker.list_all()
     results = []
 
@@ -740,12 +600,7 @@ def check_all():
     confirmed = sum(1 for r in results if r["verdict"] == "removed")
     up        = sum(1 for r in results if r["verdict"] == "up")
     need_check = sum(1 for r in results if r["verdict"] == "check")
-    return jsonify({
-        "results": results,
-        "confirmed": confirmed,
-        "up": up,
-        "need_check": need_check,
-    })
+    return {"results": results, "confirmed": confirmed, "up": up, "need_check": need_check}
 
 
 @app.route("/api/cases")
@@ -814,10 +669,53 @@ def check_human_actions():
 
 # ── 啟動 ──────────────────────────────────────────────────────────────────────
 
+def weekly():
+    """每週一：重算站政策 → 檢查已送網址是否下線 → 巡查 Google → Telegram 一則摘要"""
+    changes = filing.relearn_policies()
+    pings = check_all()
+    try:
+        # 還沒接 DataForSEO：不跑巡查、不當錯誤通知（儀表板上方有提示）
+        r = discover.run() if discover.load_env().get("DATAFORSEO_LOGIN") else {"errors": [], "new_candidates": 0, "closed": []}
+    except SystemExit as e:
+        r = {"errors": [str(e)], "new_candidates": 0, "closed": []}
+    except Exception as e:
+        r = {"errors": [f"{type(e).__name__}: {e}"], "new_candidates": 0, "closed": []}
+    flat = [dict(x) for x in tracker.list_all()]
+    n_paste = sum(len(g["urls"]) for g in paste_groups(flat, "google"))
+    parts = []
+    if r.get("new_candidates"):
+        parts.append(f"{r['new_candidates']} 個新候選待確認")
+    if n_paste:
+        parts.append(f"{n_paste} 條網址待貼 Google／Bing")
+    if pings.get("confirmed"):
+        parts.append(f"{pings['confirmed']} 件確認下架")
+    if r.get("closed"):
+        parts.append(f"{len(r['closed'])} 件搜尋已清除結案")
+    if changes:
+        parts.append("站政策變動：" + "、".join(f"{d}→{n}" for d, o, n, w in changes))
+    if r.get("errors"):
+        parts.append(f"巡查有 {len(r['errors'])} 個錯誤（看 logs/discover.log）")
+    if parts:
+        _notify("JAOfilm DMCA 週報", "；".join(parts) + "。開 localhost:5002", phone="warn" if r.get("errors") else "info")
+    print(f"[weekly] {parts}")
+
+
 if __name__ == "__main__":
     # 加 mailer.py --auto-send 支援
     scheduler.add_job(scheduled_monitor,   "interval", hours=1,   id="monitor")
     scheduler.add_job(check_human_actions, "interval", hours=8,   id="human_check")
+    # M5 睡著錯過時，醒來 3 天內補跑一次
+    scheduler.add_job(weekly, "cron", day_of_week="mon", hour=10, id="weekly",
+                      misfire_grace_time=3 * 24 * 3600, coalesce=True)
+    # 重開機後排程在記憶體裡會遺失：上次巡查超過 7 天就 5 分鐘後補跑
+    try:
+        _log = Path(__file__).parent / "logs" / "discover.log"
+        _last = json.loads(_log.read_text().strip().splitlines()[-1])["date"] if _log.exists() else "2000-01-01"
+        if (date.today() - date.fromisoformat(_last)).days > 7:
+            from datetime import timedelta as _td
+            scheduler.add_job(weekly, "date", run_date=datetime.now() + _td(minutes=5), id="weekly_catchup")
+    except Exception as e:
+        print(f"[weekly catchup] {e}")
     scheduler.start()
 
     print("\n🚀  JAOfilm DMCA Dashboard")

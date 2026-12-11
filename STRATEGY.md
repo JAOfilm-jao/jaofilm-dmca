@@ -1,8 +1,9 @@
-# DMCA 策略 v1（2026-12-11，待 Wilson 定案）
+# DMCA 策略 v1（2026-12-11，Wilson 定案：B 自建精簡版）
 
-Claude 擬草案 → 與 Gemini 4 Carbon（開 Google 搜尋查證）討論兩輪 → Claude 查證後整合。工具還沒動，等這份定案。
+Claude 擬草案 → 與 Gemini 4 Carbon（開 Google 搜尋查證）討論兩輪 → Claude 查證後整合 → Wilson 選 B（2026-12-11）。實作狀態見最後「實作進度」。
 
-<!-- next 10m 確認 v2 u1 @工具 :: 決定 DMCA 走哪條路 :: 讀 jaofilm-dmca/STRATEGY.md「待你決定」三題，回覆 Claude -->
+<!-- next 10m 確認 v2 u1 @工具 :: 開 DataForSEO 帳號 :: 到 https://app.dataforseo.com/register 註冊並儲值最低額度，然後跟 Claude 說「DMCA 帳號好了」，Claude 會跳出輸入框讓你貼帳密 -->
+<!-- next 10m 確認 v2 u0 @工具 :: Google 處理結果信轉寄 :: 在 jaochihwei@gmail.com 設篩選：寄件者 removals@google.com 轉寄到 jao@jaofilm.com（跟 X 的轉寄同一種做法），DMCA 工具才收得到 Google 移除或拒絕的通知 -->
 
 ## 現況（資料）
 
@@ -94,3 +95,21 @@ Claude 反駁、Gemini 同意修正的：
 - Custom Search JSON API 2027-01-01 停用：https://developers.google.com/custom-search/v1/overview
 - Rulta 價格：https://help.rulta.com/en/article/whats-your-pricing-how-it-works-how-much-does-it-cost-stw4fc/
 - Bruqi 價格（評測站）：https://dmca-rated.pages.dev/compare/bruqi
+
+## 實作進度（2026-12-11）
+
+已完成：
+- 站政策（sites 表）：依實際結果自動分「寄信／只送搜尋引擎」，每週重算；你在「站政策」改過的不再自動改。首次結果：MojoHost 系、Razblade 系、streamtape 等 9 站寄信；igay69、gayforit、boyfriendtv、4gay、filemoon 等 10 站只送搜尋引擎。
+- 建案統一走 `filing.py`：只送搜尋引擎的站不寄信；X 不再寄已知無效的 copyright@twitter.com。
+- Google 不再自動填表（`google_dmca.py` 等 5 支刪除）。改為「本週要貼」清單：依片分組，三個欄位一鍵複製，Google 與 Bing 各一份，送出後按「已送出」。
+- 每週一 10:00 `weekly()`：重算站政策 → 檢查已送網址是否下線 → `discover.py` 查 Google（safe=off）→ 候選與成績 → Telegram 一則摘要。M5 睡著錯過會在 3 天內補跑，重開機後超過 7 天沒跑也會補。
+- 結案規則：貼了 Google 14 天後，連續兩週在查詢結果看不到 → 送出滿 30 天就結案「搜尋已清除」；巡查有任何錯誤就不判斷。Google 寄來的移除／拒絕信由 `monitor.py` 逐網址對回案件（移除＝結案，拒絕＝列給你決定）。
+- 22 件舊案：已標「6 月已送 Google」，Bing 沒送過，這週清單一次補上（58 條）；等巡查接上後依結案規則處理。
+- 介面三塊：要你決定／本週要貼／成績；其他收起來（手動新增、處理中、完成、站政策）。
+
+等 Wilson：DataForSEO 帳號（巡查才會動）、Google 處理結果信轉寄、第一次貼清單。
+
+還沒做（下一輪）：
+- 已知盜版站的站內巡查（不經 Google，抓剛上傳的）。
+- 縮圖比對（pHash）判斷改了標題的盜版：要先從母檔每部片截參考圖。
+- 手機確認：現在儀表板只在 M5（localhost）。出國時 M5 也帶著，週報到 Telegram 後開 M5 處理；要不要做手機版另議。

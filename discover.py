@@ -1,0 +1,218 @@
+"""每週巡查（策略 v1，見 STRATEGY.md）：查 Google → 產生候選 → 記成績 → 搜尋側結案。
+
+用法：
+  python3 discover.py            跑一次（app.py 每週一 10:00 自動跑）
+  python3 discover.py --dry-run  只印查詢，不打 API、不寫資料庫
+
+Google 結果用 DataForSEO（Google 自家 Custom Search API 2027-01-01 停用）。
+憑證 DATAFORSEO_LOGIN／DATAFORSEO_PASSWORD 在本 repo .env（jao-secret set jaofilm-dmca …）。
+一定帶 safe=off：成人結果在安全搜尋下會被藏起來，會誤判「很乾淨」。
+成本：每週約 50 次 live 查詢，每月不到 1 美元。
+"""
+import base64
+import json
+import re
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import requests
+
+import tracker
+from filing import is_legitimate, site_policy
+
+HERE = Path(__file__).parent
+API = "https://api.dataforseo.com/v3/serp/google/organic/live/regular"
+DEPTH = 30
+# 台灣（繁中）＋美國（英文）；受眾以亞洲為主
+LOCATIONS = [(2158, "zh-TW"), (2840, "en")]
+BRAND_QUERIES = ["jaofilm", "jao film", "人良土兀", "jaofilm video", "jaofilm free"]
+# 自己的帳號頁（不是盜版）；別人轉貼的 x.com/xxx/status 仍會列候選
+OWN_PREFIXES = [
+    "x.com/jaofilm", "x.com/jao_film", "twitter.com/jaofilm", "twitter.com/jao_film",
+    "instagram.com/jao.film", "instagram.com/wilson.jao", "bsky.app/profile/jaofilm",
+    "t.me/jaofilm", "threads.net/@jao.film", "threads.com/@jao.film",
+]
+PASTE_GRACE_DAYS = 14          # 貼了 Google 14 天後還出現在結果，才算「還在」
+CLOSE_AFTER_DAYS = 30          # 送出 30 天、搜尋已看不到、主機沒下架 → 結案「搜尋已清除」
+
+
+def load_env():
+    env = {}
+    p = HERE / ".env"
+    if p.exists():
+        for line in p.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip('"\'')
+    return env
+
+
+def load_films():
+    try:
+        return json.loads((HERE / "films.cache.json").read_text(encoding="utf-8"))
+    except Exception:
+        return []
+
+
+def film_queries(f):
+    """一部片的查詢字串。盜版標題常寫成 jaofilm-02、JAOfilm No1、jaofilm the boys 3。"""
+    t = f["title"]
+    m = re.match(r"(?i)jaofilm no\.?\s*(\d+)", t)
+    if m:
+        return [f"jaofilm no {m.group(1)}"]
+    m = re.match(r"(?i)the ?boys no\.?\s*(\d+)(.*)", t)
+    if m:
+        return [f"jaofilm theboys {m.group(1)}{m.group(2).lower()}".strip()]
+    return [f"jaofilm {t.lower()}"]
+
+
+def film_patterns(f):
+    """判斷一筆結果屬於哪部片（標題或網址）。"""
+    t = f["title"]
+    m = re.match(r"(?i)jaofilm no\.?\s*(\d+)", t)
+    if m:
+        n = int(m.group(1))
+        return [rf"(?i)jao\W*film\W*(no\W*)?0*{n}(?!\d)"]
+    m = re.match(r"(?i)the ?boys no\.?\s*(\d+)", t)
+    if m:
+        n = int(m.group(1))
+        return [rf"(?i)the\W*boys\W*(no\W*)?0*{n}(?!\d)"]
+    return [re.escape(t).replace(r"\ ", r"\W*")]
+
+
+def match_film(text, films):
+    for f in films:
+        if any(re.search(p, text or "") for p in film_patterns(f)):
+            return f
+    return None
+
+
+def serp(keyword, loc, lang, auth):
+    task = [{"keyword": keyword, "location_code": loc, "language_code": lang,
+             "depth": DEPTH, "search_param": "&safe=off"}]
+    r = requests.post(API, json=task, timeout=120,
+                      headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"})
+    r.raise_for_status()
+    data = r.json()
+    t = (data.get("tasks") or [{}])[0]
+    if t.get("status_code") != 20000:
+        raise RuntimeError(f"DataForSEO {t.get('status_code')} {t.get('status_message')}")
+    items = []
+    for res in t.get("result") or []:
+        for it in res.get("items") or []:
+            if it.get("type") == "organic" and it.get("url"):
+                items.append({"url": it["url"], "title": it.get("title") or "",
+                              "snippet": it.get("description") or "", "rank": it.get("rank_absolute")})
+    return items, t.get("cost", 0)
+
+
+def is_own(url):
+    u = re.sub(r"^https?://(www\.)?", "", url.lower())
+    return any(u.startswith(p) for p in OWN_PREFIXES)
+
+
+def run(dry_run=False):
+    films = load_films()
+    plan = [(f, q) for f in films for q in film_queries(f)] + [(None, q) for q in BRAND_QUERIES]
+    if dry_run:
+        for f, q in plan:
+            print(f"{(f or {}).get('title', '（品牌）'):24} {q}")
+        print(f"{len(plan)} 組 × {len(LOCATIONS)} 地區 = {len(plan) * len(LOCATIONS)} 次查詢")
+        return {}
+
+    env = load_env()
+    login, pw = env.get("DATAFORSEO_LOGIN"), env.get("DATAFORSEO_PASSWORD")
+    if not (login and pw):
+        raise SystemExit("缺 DATAFORSEO_LOGIN／DATAFORSEO_PASSWORD：jao-secret set jaofilm-dmca DATAFORSEO_LOGIN")
+    auth = base64.b64encode(f"{login}:{pw}".encode()).decode()
+
+    today = date.today().isoformat()
+    known_cases = {tracker.normalize_url(r["url"]): r for r in tracker.list_all()}
+    known_cands = {tracker.normalize_url(r["url"]): r for r in tracker.query("SELECT * FROM candidates")}
+    benign = {r["domain"] for r in tracker.query("SELECT domain FROM sites WHERE policy='benign'")}
+    pirate_sites = {r["domain"] for r in tracker.query("SELECT domain FROM sites WHERE policy!='benign'")}
+    pirate_sites |= {r["domain"] for r in tracker.query("SELECT DISTINCT domain FROM cases WHERE status!='ignored'")}
+
+    seen = set()            # 這週出現在任何結果裡的網址（正規化）
+    per_film = {}           # film_slug → {n_results, pirate urls}
+    new_cands = 0
+    cost = 0.0
+    errors = []
+    for f, q in plan:
+        for loc, lang in LOCATIONS:
+            try:
+                items, c = serp(q, loc, lang, auth)
+                cost += c or 0
+            except Exception as e:
+                errors.append(f"{q} [{lang}]: {e}")
+                continue
+            for it in items:
+                url = it["url"]
+                norm = tracker.normalize_url(url)
+                seen.add(norm)
+                domain = tracker.domain_of(url)
+                if is_legitimate(url) or is_own(url) or domain in benign:
+                    continue
+                matched = match_film(f"{it['title']} {url}", films)
+                text = f"{it['title']} {it['snippet']} {url}".lower()
+                # 相關與否看結果本身，不看是哪個查詢查到的（片名查詢也會帶出無關結果）
+                if not ("jao" in text or "人良土兀" in text or matched):
+                    continue
+                film = matched or f
+                if film:
+                    slot = per_film.setdefault(film["id"], {"title": film["title"], "urls": set()})
+                    is_pirate = domain in pirate_sites or norm in known_cases or \
+                        (norm in known_cands and known_cands[norm]["status"] != "rejected")
+                    if is_pirate or norm not in known_cands:
+                        slot["urls"].add(url)
+                if norm in known_cases or norm in known_cands:
+                    continue
+                tracker.execute(
+                    "INSERT OR IGNORE INTO candidates (url, domain, film_slug, film_title, film_url, query, source, "
+                    "title, snippet, rank, found_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (url, domain, (film or {}).get("id"), (film or {}).get("title"), (film or {}).get("url"),
+                     f"{q} [{lang}]", "google", it["title"][:300], it["snippet"][:500], it["rank"], today))
+                known_cands[norm] = {"status": "new"}
+                new_cands += 1
+
+    # 成績：每部片一列（沒出現就是 0，也要記，才看得出趨勢）
+    if not errors:
+        for f in films:
+            slot = per_film.get(f["id"], {"urls": set()})
+            tracker.execute("INSERT OR REPLACE INTO scores (date, film_slug, film_title, n_pirate, n_results, urls) "
+                            "VALUES (?,?,?,?,?,?)", (today, f["id"], f["title"], len(slot["urls"]), None,
+                                                     json.dumps(sorted(slot["urls"]))))
+
+    # 搜尋側結案：查詢都成功才判斷「看不到」，避免 API 失敗被當成已清除
+    closed, gone = [], []
+    if not errors:
+        grace = (date.today() - timedelta(days=PASTE_GRACE_DAYS)).isoformat()
+        close_cut = (date.today() - timedelta(days=CLOSE_AFTER_DAYS)).isoformat()
+        for c in tracker.query("SELECT * FROM cases WHERE status='submitted' AND search_state IN ('pasted','gone')"):
+            norm = tracker.normalize_url(c["url"])
+            if norm in seen:
+                tracker.set_fields(c["id"], serp_last_seen=today)
+                if c["search_state"] == "gone":
+                    tracker.set_fields(c["id"], search_state="pasted")
+                continue
+            if (c["google_pasted"] or "9999") > grace:
+                continue
+            if c["search_state"] != "gone":
+                # 第一次沒看到：先標 gone，下週再確認一次（避免單次結果波動就結案）
+                tracker.set_fields(c["id"], search_state="gone")
+                gone.append(c["id"])
+            elif (c["date_submitted"] or "9999") <= close_cut:
+                tracker.update(c["id"], "closed", (c["notes"] or "") + f" | 連續兩週搜尋看不到，結案 {today}")
+                closed.append(c["id"])
+
+    summary = {"queries": len(plan) * len(LOCATIONS), "errors": errors, "new_candidates": new_cands,
+               "gone": gone, "closed": closed, "cost_usd": round(cost, 4)}
+    (HERE / "logs").mkdir(exist_ok=True)
+    with open(HERE / "logs" / "discover.log", "a") as fh:
+        fh.write(json.dumps({"date": today, **summary}, ensure_ascii=False) + "\n")
+    return summary
+
+
+if __name__ == "__main__":
+    print(json.dumps(run(dry_run="--dry-run" in sys.argv), ensure_ascii=False, indent=1))

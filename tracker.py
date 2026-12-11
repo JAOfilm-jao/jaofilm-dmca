@@ -64,6 +64,25 @@ def init():
             conn.execute("ALTER TABLE cases ADD COLUMN batch_id TEXT")
         if "film_url" not in cols:
             conn.execute("ALTER TABLE cases ADD COLUMN film_url TEXT")
+        # 2026-12-11 策略 v1（STRATEGY.md）：搜尋引擎這一側的狀態
+        #   search_state: to_paste（待貼 Google／Bing）→ pasted → gone（搜尋結果已看不到）
+        #                 rejected（Google 拒絕）；X 案件為 NULL（不送搜尋引擎）
+        for col in ("search_state", "google_pasted", "bing_pasted", "serp_last_seen", "film_slug"):
+            if col not in cols:
+                conn.execute(f"ALTER TABLE cases ADD COLUMN {col} TEXT")
+        # 站：policy = email（主機商有回應，照寄）／search_only（寄了沒用，只送搜尋引擎）／benign（不是盜版站）
+        conn.execute("""CREATE TABLE IF NOT EXISTS sites (
+            domain TEXT PRIMARY KEY, policy TEXT NOT NULL, reason TEXT, auto INTEGER DEFAULT 1, updated TEXT)""")
+        # 候選：每週發現的可疑網址，等 Wilson 確認
+        conn.execute("""CREATE TABLE IF NOT EXISTS candidates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE, domain TEXT,
+            film_slug TEXT, film_title TEXT, film_url TEXT, query TEXT, source TEXT,
+            title TEXT, snippet TEXT, rank INTEGER, found_date TEXT,
+            status TEXT DEFAULT 'new', decided_date TEXT, case_id INTEGER)""")
+        # 成績：每週每部片的 Google 前 30 名中，盜版（已知盜版站＋待確認候選）有幾條
+        conn.execute("""CREATE TABLE IF NOT EXISTS scores (
+            date TEXT, film_slug TEXT, film_title TEXT, n_pirate INTEGER, n_results INTEGER, urls TEXT,
+            PRIMARY KEY (date, film_slug))""")
 
 def add(url, film_title, inv, extra_urls=None, batch_id=None, film_url=None):
     init()
@@ -186,6 +205,31 @@ def get_google_submitted_urls():
         if norm != r["url"]:
             result[norm] = (r["id"], r["google_report_id"])
     return result
+
+def domain_of(url: str) -> str:
+    """網址 → 網域（去掉 www.）。舊程式用 lstrip("www.") 會誤刪開頭的 w 與點。"""
+    d = urlparse(url if "//" in url else "//" + url).netloc.lower().split("@")[-1].split(":")[0]
+    return d.removeprefix("www.")
+
+
+def set_fields(case_id, **fields):
+    init()
+    with _conn() as conn:
+        for k, v in fields.items():
+            conn.execute(f"UPDATE cases SET {k}=? WHERE id=?", (v, case_id))
+
+
+def query(sql, args=()):
+    init()
+    with _conn() as conn:
+        return conn.execute(sql, args).fetchall()
+
+
+def execute(sql, args=()):
+    init()
+    with _conn() as conn:
+        return conn.execute(sql, args).lastrowid
+
 
 def list_all(status=None):
     init()

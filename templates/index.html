@@ -7,217 +7,56 @@
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #111;
-    color: #fff;
-    font-family: "ABC Diatype", "Helvetica Neue", Arial, sans-serif;
-    font-size: 14px;
-    min-height: 100vh;
-  }
-
-  /* Header */
-  .header {
-    background: #1E1E1E;
-    border-bottom: 1px solid #333;
-    padding: 16px 32px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: sticky; top: 0; z-index: 10;
-  }
-  .header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.05em; }
-  .header .stats { display: flex; gap: 20px; }
-  .stat { text-align: center; }
-  .stat-num { font-size: 22px; font-weight: 700; }
-  .stat-num.red { color: #ff4d4d; }
-  .stat-num.yellow { color: #f5a623; }
-  .stat-num.green { color: #4caf50; }
-  .stat-label { font-size: 11px; color: #888; margin-top: 2px; }
-
-  /* Main */
-  .main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
-
-  /* Add URL form */
-  .add-form {
-    background: #1E1E1E;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 20px 24px;
-    margin-bottom: 32px;
-  }
-  .add-form h2 { font-size: 13px; color: #888; margin-bottom: 14px; letter-spacing: 0.08em; text-transform: uppercase; }
-  .form-row { display: flex; gap: 10px; }
-  .form-row input {
-    flex: 1;
-    background: #111;
-    border: 1px solid #444;
-    border-radius: 5px;
-    color: #fff;
-    padding: 10px 14px;
-    font-size: 13px;
-    outline: none;
-  }
-  .form-row input:focus { border-color: #1610BB; }
-  .form-row input::placeholder { color: #555; }
-  .btn {
-    background: #1610BB;
-    color: #fff;
-    border: none;
-    border-radius: 5px;
-    padding: 10px 20px;
-    font-size: 13px;
-    cursor: pointer;
-    white-space: nowrap;
-    letter-spacing: 0;
-  }
-  .btn:hover { background: #1a14d4; }
-  .btn.grey { background: #333; }
-  .btn.grey:hover { background: #444; }
-  .btn.red-btn { background: #cc2200; }
-  .btn.green-btn { background: #2a7a2a; }
-  .btn.twitter-btn { background: #1a1a1a; border: 1px solid #555; }
-  .btn.twitter-btn:hover { background: #2a2a2a; }
-  .google-id { font-size: 11px; color: #aaa; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
-  .twitter-id { font-size: 11px; color: #aaa; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
-  .msg { margin-top: 10px; font-size: 12px; color: #888; min-height: 16px; }
-
-  /* Sections */
-  .section { margin-bottom: 28px; }
-  .section-title {
-    font-size: 11px;
-    color: #666;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    margin-bottom: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #222;
-  }
-  .section-title span { font-size: 12px; font-weight: 700; }
-  .section-title .dot-red   { color: #ff4d4d; }
-  .section-title .dot-yellow{ color: #f5a623; }
-  .section-title .dot-green { color: #4caf50; }
-
-  /* Case cards */
-  .case-list { display: flex; flex-direction: column; gap: 8px; }
-  .case {
-    background: #1E1E1E;
-    border: 1px solid #2a2a2a;
-    border-radius: 6px;
-    padding: 14px 18px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .case.red    { border-left: 3px solid #ff4d4d; }
-  .case.yellow { border-left: 3px solid #f5a623; }
-  .case.green  { border-left: 3px solid #4caf50; }
-  .case.orange { border-left: 3px solid #ff8c00; }
-  .case.grey   { border-left: 3px solid #444; opacity: 0.6; }
-
-  .case-domain { font-weight: 600; font-size: 13px; min-width: 180px; }
-  .case-film   { color: #888; font-size: 12px; min-width: 140px; }
-  .case-action { flex: 1; font-size: 12px; }
-  .case-action.red    { color: #ff6b6b; }
-  .case-action.yellow { color: #f5a623; }
-  .case-action.green  { color: #4caf50; }
-  .case-action.orange { color: #ff8c00; }
-  .case-url {
-    color: #555;
-    font-size: 11px;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .case-url:hover { color: #aaa; }
-  .case-days   { color: #555; font-size: 11px; min-width: 60px; text-align: right; }
-  .case-btns   { display: flex; gap: 6px; }
-
-  .badge {
-    font-size: 10px;
-    padding: 2px 8px;
-    border-radius: 3px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .badge.red    { background: rgba(255,77,77,0.15); color: #ff6b6b; }
-  .badge.yellow { background: rgba(245,166,35,0.15); color: #f5a623; }
-  .badge.green  { background: rgba(76,175,80,0.15); color: #4caf50; }
-
-  /* Monitor button */
-  .toolbar { display: flex; gap: 10px; margin-bottom: 24px; }
-  .monitor-output {
-    background: #0a0a0a;
-    border: 1px solid #333;
-    border-radius: 5px;
-    padding: 12px;
-    font-family: monospace;
-    font-size: 11px;
-    color: #aaa;
-    white-space: pre-wrap;
-    display: none;
-    margin-top: 10px;
-  }
-
-  /* Empty state */
-  .empty { color: #444; font-size: 13px; padding: 12px 0; }
-
-  /* Batch group */
-  .case-group { border-radius: 6px; overflow: hidden; border: 1px solid #2a2a2a; }
-  .case-group.red    { border-left: 3px solid #ff4d4d; }
-  .case-group.yellow { border-left: 3px solid #f5a623; }
-  .case-group.green  { border-left: 3px solid #4caf50; }
-  .case-group.orange { border-left: 3px solid #ff8c00; }
-  .case-group.grey   { border-left: 3px solid #444; opacity: 0.6; }
-
-  .case-group-header {
-    background: #1E1E1E;
-    padding: 14px 18px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    cursor: pointer;
-    border: none;
-    border-radius: 0;
-  }
-  .case-group-header:hover { background: #252525; }
-
-  .batch-count {
-    font-size: 11px;
-    background: rgba(255,255,255,0.08);
-    color: #aaa;
-    padding: 2px 8px;
-    border-radius: 10px;
-    white-space: nowrap;
-  }
-  .expand-icon { color: #555; font-size: 12px; margin-left: auto; flex-shrink: 0; }
-
-  .batch-url-list {
-    background: #161616;
-    border-top: 1px solid #2a2a2a;
-    display: none;
-  }
-  .batch-url-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 18px 9px 32px;
-    border-bottom: 1px solid #1e1e1e;
-    font-size: 12px;
-  }
-  .batch-url-row:last-child { border-bottom: none; }
-  .batch-url-link { color: #555; text-decoration: none; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .batch-url-link:hover { color: #aaa; }
-  .url-status-badge {
-    font-size: 10px;
-    padding: 2px 7px;
-    border-radius: 3px;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .url-status-badge.removed { background: rgba(76,175,80,0.15); color: #4caf50; }
-  .url-status-badge.submitted { background: rgba(245,166,35,0.1); color: #888; }
-  .url-status-badge.pending { background: rgba(255,77,77,0.1); color: #888; }
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; letter-spacing: 0; }
+  body { background: #111; color: #fff; font-family: "ABC Diatype", "Helvetica Neue", Arial, sans-serif; font-size: 14px; }
+  a { color: inherit; }
+  .header { background: #1a1a1a; border-bottom: 1px solid #333; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  .header h1 { font-size: 16px; font-weight: 600; }
+  .stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 12px; color: #888; }
+  .stats b { color: #fff; font-size: 18px; margin-right: 4px; }
+  .main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
+  .banner { border: 1px solid #f5a623; color: #f5a623; padding: 12px 14px; margin-bottom: 20px; font-size: 13px; line-height: 1.6; }
+  h2 { font-size: 15px; font-weight: 600; margin: 32px 0 6px; display: flex; gap: 10px; align-items: baseline; }
+  h2 .n { color: #888; font-weight: 400; font-size: 13px; }
+  .hint { color: #777; font-size: 12px; margin-bottom: 12px; line-height: 1.6; }
+  .row { background: #1a1a1a; border: 1px solid #2a2a2a; border-left: 3px solid #444; padding: 10px 12px; margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .row.red { border-left-color: #ff4d4d; } .row.orange { border-left-color: #ff8c00; } .row.yellow { border-left-color: #f5a623; } .row.green { border-left-color: #4caf50; }
+  .dom { font-weight: 600; min-width: 150px; }
+  .film { color: #999; font-size: 12px; }
+  .label { color: #f5a623; font-size: 12px; flex: 1; min-width: 160px; }
+  .row.red .label { color: #ff6b6b; } .row.green .label { color: #4caf50; } .row.orange .label { color: #ff8c00; }
+  .ttl { color: #ccc; font-size: 12px; flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .url { color: #666; font-size: 11px; flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+  .url:hover { color: #aaa; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .btn { background: #1610BB; color: #fff; border: none; padding: 7px 12px; font-size: 12px; cursor: pointer; white-space: nowrap; font-family: inherit; text-decoration: none; display: inline-block; }
+  .btn:hover { filter: brightness(1.2); } .btn:disabled { opacity: .4; cursor: default; }
+  .btn.grey { background: #333; } .btn.green { background: #2a7a2a; } .btn.red { background: #a52000; } .btn.ghost { background: none; border: 1px solid #444; color: #aaa; }
+  select, input[type=url], textarea { background: #111; color: #eee; border: 1px solid #444; padding: 7px 9px; font-size: 12px; font-family: inherit; }
+  textarea { width: 100%; resize: vertical; }
+  .empty { color: #555; font-size: 13px; padding: 8px 0; }
+  .group { background: #1a1a1a; border: 1px solid #2a2a2a; padding: 12px; margin-bottom: 10px; }
+  .group-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .group-head b { flex: 1; }
+  .field { margin-bottom: 8px; }
+  .field-label { font-size: 11px; color: #888; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center; }
+  .field-label button { background: none; border: 1px solid #444; color: #aaa; font-size: 11px; padding: 2px 8px; cursor: pointer; font-family: inherit; }
+  .field-value { background: #111; border: 1px solid #333; padding: 7px 9px; font-size: 12px; color: #ccc; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; }
+  .engine { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 8px; }
+  .engine b { font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #262626; }
+  th { color: #777; font-weight: 400; font-size: 12px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .up { color: #ff6b6b; } .down { color: #4caf50; }
+  details { margin-top: 28px; border-top: 1px solid #262626; padding-top: 14px; }
+  summary { cursor: pointer; font-size: 14px; font-weight: 600; color: #ccc; }
+  summary .n { color: #777; font-weight: 400; font-size: 12px; margin-left: 6px; }
+  details > div { margin-top: 12px; }
+  .msg { font-size: 12px; color: #888; margin-top: 8px; min-height: 16px; }
+  .form-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .form-row input[type=url] { flex: 1; min-width: 240px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2a7a2a; color: #fff; padding: 8px 16px; font-size: 13px; display: none; z-index: 20; }
 </style>
 </head>
 <body>
@@ -225,594 +64,269 @@
 <div class="header">
   <h1>JAOfilm DMCA</h1>
   <div class="stats">
-    <div class="stat">
-      <div class="stat-num red">{{ need_human|length }}</div>
-      <div class="stat-label">需要你</div>
-    </div>
-    <div class="stat">
-      <div class="stat-num yellow">{{ in_progress|length }}</div>
-      <div class="stat-label">進行中</div>
-    </div>
-    <div class="stat">
-      <div class="stat-num green">{{ done|length }}</div>
-      <div class="stat-label">完成</div>
-    </div>
-    <div class="stat">
-      <div class="stat-num" style="color:#aaa">{{ total }}</div>
-      <div class="stat-label">總計</div>
-    </div>
+    <span><b>{{ totals.removed }}</b>已下架</span>
+    <span><b>{{ totals.closed }}</b>搜尋已清除</span>
+    <span><b>{{ totals.open }}</b>處理中</span>
+    <span>上次巡查：{{ last_run.date if last_run else "還沒跑過" }}</span>
   </div>
 </div>
 
 <div class="main">
 
-  <!-- Add URL -->
-  <div class="add-form">
-    <h2>新增侵權連結</h2>
-    <div class="form-row">
-      <input type="url" id="url-input" placeholder="https://example.com/video/..." />
-      <select id="film-select" style="max-width:260px">
-        <option value="">載入片單中...</option>
-      </select>
-      <button class="btn" onclick="addCase()">調查 + 申訴</button>
-      <button class="btn grey" onclick="toggleBulk()" id="bulk-toggle-btn">批量送出 ▾</button>
+  {% if not serp_ready %}
+  <div class="banner">每週 Google 巡查還沒接上：需要 DataForSEO 帳號（每月不到 1 美元）。接上之前，候選清單和成績不會自動出現；手動新增網址、寄信、貼上清單都照常可用。</div>
+  {% endif %}
+  {% if last_run and last_run.errors %}
+  <div class="banner">上次巡查有 {{ last_run.errors|length }} 個錯誤：{{ last_run.errors[0] }}</div>
+  {% endif %}
+
+  <!-- ① 要你決定 -->
+  <h2>要你決定 <span class="n">{{ candidates|length + decide_cases|length }}</span></h2>
+  <div class="hint">按「是盜版」就等於你確認侵權：系統會建案、依站政策寄信，並放進本週要貼的清單。</div>
+
+  {% for c in candidates %}
+  <div class="row yellow" id="cand-{{ c.id }}">
+    <span class="dom">{{ c.domain }}</span>
+    <select id="cand-film-{{ c.id }}" data-default="{{ c.film_slug or '' }}" class="film-select"><option value="">（哪部片）</option></select>
+    <div class="btns">
+      <button class="btn" onclick="decide({{ c.id }}, 'confirm')">是盜版</button>
+      <button class="btn grey" onclick="decide({{ c.id }}, 'reject')">不是</button>
+      <button class="btn ghost" onclick="decide({{ c.id }}, 'benign')" title="這個網站整站都不是盜版站，以後不再列出">整站都不是</button>
     </div>
-    <!-- 批量輸入（預設隱藏） -->
-    <div id="bulk-panel" style="display:none;margin-top:10px">
-      <textarea id="bulk-urls" placeholder="每行一個 URL（最多 20 個）&#10;https://example.com/video/1&#10;https://example.com/video/2" style="width:100%;height:100px;background:#1a1a1a;color:#eee;border:1px solid #444;border-radius:4px;padding:8px;font-size:13px;resize:vertical"></textarea>
-      <div class="form-row" style="margin-top:6px">
-        <select id="bulk-film-select" style="max-width:260px">
-          <option value="">選擇侵權影片（必選）</option>
-        </select>
-        <button class="btn" onclick="addBulk()">批量調查 + 申訴</button>
-      </div>
-    </div>
-    <!-- 隱藏欄位（由 dropdown 自動填入） -->
-    <input type="hidden" id="film-input" />
-    <input type="hidden" id="film-url-input" />
-    <input type="hidden" id="bulk-film-input" />
-    <input type="hidden" id="bulk-film-url-input" />
-    <div class="msg" id="add-msg"></div>
+    <span class="ttl">{{ c.title }}</span>
+    <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
   </div>
+  {% endfor %}
 
-  <!-- Toolbar -->
-  <div class="toolbar">
-    <button class="btn grey" onclick="runMonitor()">🔄 掃描所有 DMCA 回信</button>
-    <button class="btn grey" onclick="checkAll(this)">🔍 檢查所有連結是否下架</button>
-    <button class="btn grey" onclick="location.reload()">↻ 更新</button>
-  </div>
-  <div class="monitor-output" id="monitor-out"></div>
-  <div class="monitor-output" id="check-out"></div>
-
-  <!-- Need human -->
-  <div class="section">
-    <div class="section-title"><span class="dot-red">●</span> 需要你操作 <span>({{ need_human|length }})</span></div>
-    <div class="case-list">
-      {% for c in need_human %}
-
-      {% if c.is_batch %}
-      <!-- ── Batch group ── -->
-      <div class="case-group {{ c.action.color }}">
-        <div class="case-group-header" onclick="toggleBatchGroup('{{ c.batch_id }}', this)">
-          <div class="case-domain">{{ c.domain }}</div>
-          <div class="case-film">{{ c.film_title or '—' }}</div>
-          <span class="batch-count">{{ c.batch_cases|length }} URLs</span>
-          <div class="case-action {{ c.action.color }}">⚠️ {{ c.action.label }}</div>
-          <div class="case-days">{{ c.days_since }}</div>
-          <div class="case-btns" onclick="event.stopPropagation()">
-            {% if c.pending_action %}
-            <button class="btn red-btn" onclick="sendPending({{ c.id }}, this)">✉ 確認送出</button>
-            {% endif %}
-            {% if 'Twitter' in c.action.label or 'X DMCA' in c.action.label %}
-            <button class="btn twitter-btn" onclick="fillTwitter({{ c.id }})" id="tw-btn-{{ c.id }}">🐦 X 填表</button>
-            <button class="btn grey" onclick="setTwitterManual({{ c.id }})" style="font-size:11px;padding:6px 10px">手動輸入 ID</button>
-            {% if c.twitter_report_id %}
-            <span class="twitter-id" title="Twitter/X 案件編號">🔖 {{ c.twitter_report_id }}</span>
-            {% endif %}
-            {% endif %}
-            {% if 'Google' in c.action.label %}
-            <button class="btn" onclick="fillGoogle({{ c.id }})" id="fill-btn-{{ c.id }}">填表</button>
-            {% if c.google_report_id %}
-            <span class="google-id" title="Google 檢舉 ID">🔖 {{ c.google_report_id }}</span>
-            {% endif %}
-            {% endif %}
-          </div>
-          <span class="expand-icon" id="expand-icon-{{ c.batch_id }}">▾</span>
-        </div>
-        <div class="batch-url-list" id="batch-{{ c.batch_id }}">
-          {% for sub in c.batch_cases %}
-          <div class="batch-url-row">
-            <a class="batch-url-link" href="{{ sub.url }}" target="_blank" rel="noopener" title="{{ sub.url }}">{{ sub.url }}</a>
-            <span class="url-status-badge {{ sub.status }}">{{ sub.status }}</span>
-            <form method="post" action="/update/{{ sub.id }}" style="display:inline">
-              <input type="hidden" name="status" value="removed">
-              <button type="submit" class="btn green-btn" style="font-size:11px;padding:4px 10px">✓ 已下架</button>
-            </form>
-            <form method="post" action="/update/{{ sub.id }}" style="display:inline">
-              <input type="hidden" name="status" value="ignored">
-              <button type="submit" class="btn grey" style="font-size:11px;padding:4px 8px">忽略</button>
-            </form>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-
-      {% else %}
-      <!-- ── Single case ── -->
-      <div class="case {{ c.action.color }}">
-        <div class="case-domain">{{ c.domain }}</div>
-        <div class="case-film">{{ c.film_title or '—' }}</div>
-        <div class="case-action {{ c.action.color }}">⚠️ {{ c.action.label }}</div>
-        <a class="case-url" href="{{ c.url }}" target="_blank" rel="noopener" title="{{ c.url }}">🔗 查看頁面</a>
-        <div class="case-days">{{ c.days_since }}</div>
-        <div class="case-btns">
-          {% if c.pending_action %}
-          <button class="btn red-btn" onclick="sendPending({{ c.id }}, this)">✉ 確認送出</button>
-          {% endif %}
-          {% if 'Twitter' in c.action.label or 'X DMCA' in c.action.label %}
-          <button class="btn twitter-btn" onclick="fillTwitter({{ c.id }})" id="tw-btn-{{ c.id }}">🐦 X 填表</button>
-          <button class="btn grey" onclick="setTwitterManual({{ c.id }})" style="font-size:11px;padding:6px 10px">手動輸入 ID</button>
-          {% if c.twitter_report_id %}
-          <span class="twitter-id" title="Twitter/X 案件編號">🔖 {{ c.twitter_report_id }}</span>
-          {% endif %}
-          {% endif %}
-          {% if 'Google' in c.action.label %}
-          <button class="btn" onclick="fillGoogle({{ c.id }})" id="fill-btn-{{ c.id }}">填表</button>
-          {% if c.google_report_id %}
-          <span class="google-id" title="Google 檢舉 ID">🔖 {{ c.google_report_id }}</span>
-          {% endif %}
-          {% endif %}
-          <form method="post" action="/update/{{ c.id }}" style="display:inline">
-            <input type="hidden" name="status" value="removed">
-            <button type="submit" class="btn green-btn">✓ 已下架</button>
-          </form>
-          <form method="post" action="/update/{{ c.id }}" style="display:inline">
-            <input type="hidden" name="status" value="ignored">
-            <button type="submit" class="btn grey">忽略</button>
-          </form>
-        </div>
-      </div>
+  {% for c in decide_cases %}
+  <div class="row {{ c.action.color }}">
+    <span class="dom">{{ c.domain }}</span>
+    <span class="film">{{ c.film_title or '' }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>
+    <span class="label">{{ c.action.label }}</span>
+    <div class="btns">
+      {% if c.pending_action %}
+      <button class="btn red" onclick="sendPending({{ c.id }}, this)">確認送出</button>
       {% endif %}
-
-      {% else %}
-      <div class="empty">沒有需要人工處理的案件 👍</div>
-      {% endfor %}
+      {% if c.action.label == 'X 表單待送出' %}
+      <button class="btn" onclick="fillTwitter({{ c.id }}, this)">開 X 表單</button>
+      <button class="btn ghost" onclick="setTwitterManual({{ c.id }})">已送出，輸入編號</button>
+      {% endif %}
+      {% if 'Google 拒絕' in c.action.label %}
+      <button class="btn" onclick="rejected({{ c.id }}, 'resend')">放回清單重送</button>
+      <button class="btn grey" onclick="rejected({{ c.id }}, 'drop')">不追了</button>
+      {% endif %}
+      {% if '補件' in c.action.label %}
+      <button class="btn green" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
+      <button class="btn grey" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
+      {% endif %}
     </div>
+    <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
   </div>
+  {% endfor %}
+  {% if not candidates and not decide_cases %}<div class="empty">沒有要你決定的事。</div>{% endif %}
 
-  <!-- In progress -->
-  <div class="section">
-    <div class="section-title"><span class="dot-yellow">●</span> 自動處理中 <span>({{ in_progress|length }})</span></div>
-    <div class="case-list">
+  <!-- ② 本週要貼 -->
+  <h2>本週要貼 <span class="n">Google {{ google_groups|map(attribute='urls')|map('length')|sum }} 條・Bing {{ bing_groups|map(attribute='urls')|map('length')|sum }} 條</span></h2>
+  <div class="hint">Google 表單一張可以填多組（每部片一組，用「新增群組」）。每組貼三個欄位：著作說明、授權範例網址、侵權網址。送出後回來按「已送出」。Bing 同一份資料再貼一次。</div>
+
+  {% for engine, groups, form in [('google', google_groups, google_form), ('bing', bing_groups, bing_form)] %}
+  {% if groups %}
+  <div class="engine">
+    <b>{{ 'Google' if engine == 'google' else 'Bing' }}</b>
+    <a class="btn" href="{{ form }}" target="_blank" rel="noopener noreferrer">開 {{ 'Google' if engine == 'google' else 'Bing' }} 表單</a>
+    <button class="btn green" onclick="pasted('{{ engine }}', {{ groups|map(attribute='ids')|sum(start=[])|tojson }}, this)">全部已送出</button>
+  </div>
+  {% for g in groups %}
+  <div class="group">
+    <div class="group-head">
+      <b>{{ g.title }}</b><span class="film">{{ g.urls|length }} 條</span>
+      <button class="btn ghost" onclick="pasted('{{ engine }}', {{ g.ids|tojson }}, this)">這組已送出</button>
+    </div>
+    <div class="field"><div class="field-label">著作說明 <button onclick="copyText(this)">複製</button></div><div class="field-value">{{ g.description }}</div></div>
+    <div class="field"><div class="field-label">授權範例網址 <button onclick="copyText(this)">複製</button></div><div class="field-value">{{ g.film_url }}</div></div>
+    <div class="field"><div class="field-label">侵權網址 <button onclick="copyText(this)">複製</button></div><div class="field-value">{{ g.urls|join('\n') }}</div></div>
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% endfor %}
+  {% if not google_groups and not bing_groups %}<div class="empty">這週沒有要貼的。</div>{% endif %}
+
+  <!-- ③ 成績 -->
+  <h2>成績 <span class="n">{{ score_date or '' }}</span></h2>
+  <div class="hint">每部片在 Google 前 30 名裡還看得到幾個盜版（已知盜版站＋待確認候選）。目標是全部 0。</div>
+  {% if scores %}
+  <table>
+    <tr><th>作品</th><th class="num">這週</th><th class="num">上次</th></tr>
+    {% for s in scores %}
+    <tr><td>{{ s.title }}</td>
+      <td class="num {% if s.prev is not none and s.n > s.prev %}up{% elif s.prev is not none and s.n < s.prev %}down{% endif %}">{{ s.n }}</td>
+      <td class="num">{{ '' if s.prev is none else s.prev }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <div class="empty">第一次巡查後會出現。</div>
+  {% endif %}
+
+  <!-- 其他（收起來） -->
+  <details>
+    <summary>手動新增網址</summary>
+    <div>
+      <div class="form-row">
+        <input type="url" id="url-input" placeholder="https://..." />
+        <select id="film-select" class="film-select"><option value="">（哪部片）</option></select>
+        <button class="btn" onclick="addCase()">建案</button>
+      </div>
+      <div style="margin-top:8px">
+        <textarea id="bulk-urls" rows="4" placeholder="或一次貼多條（每行一個，最多 20 條，同一部片）"></textarea>
+        <div class="form-row" style="margin-top:6px">
+          <select id="bulk-film-select" class="film-select"><option value="">（哪部片）</option></select>
+          <button class="btn" onclick="addBulk()">批次建案</button>
+        </div>
+      </div>
+      <div class="msg" id="add-msg"></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>處理中<span class="n">{{ in_progress|length }}</span></summary>
+    <div>
       {% for c in in_progress %}
-      {% if c.is_batch %}
-      <div class="case-group {{ c.action.color }}">
-        <div class="case-group-header" onclick="toggleBatchGroup('{{ c.batch_id }}', this)">
-          <div class="case-domain">{{ c.domain }}</div>
-          <div class="case-film">{{ c.film_title or '—' }}</div>
-          <span class="batch-count">{{ c.batch_cases|length }} URLs</span>
-          <div class="case-action {{ c.action.color }}">{{ c.action.label }}</div>
-          <div class="case-days">{{ c.days_since }}</div>
-          <div class="case-btns" onclick="event.stopPropagation()">
-            <form method="post" action="/update/{{ c.id }}" style="display:inline">
-              <input type="hidden" name="status" value="removed">
-              <button type="submit" class="btn green-btn">✓ 已下架</button>
-            </form>
-          </div>
-          <span class="expand-icon" id="expand-icon-{{ c.batch_id }}">▾</span>
+      <div class="row {{ c.action.color }}">
+        <span class="dom">{{ c.domain }}</span>
+        <span class="film">{{ c.film_title or '' }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>
+        <span class="label">{{ c.action.label }}</span>
+        <div class="btns">
+          <button class="btn ghost" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
+          <button class="btn ghost" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
         </div>
-        <div class="batch-url-list" id="batch-{{ c.batch_id }}">
-          {% for sub in c.batch_cases %}
-          <div class="batch-url-row">
-            <a class="batch-url-link" href="{{ sub.url }}" target="_blank" rel="noopener" title="{{ sub.url }}">{{ sub.url }}</a>
-            <span class="url-status-badge {{ sub.status }}">{{ sub.status }}</span>
-            <form method="post" action="/update/{{ sub.id }}" style="display:inline">
-              <input type="hidden" name="status" value="removed">
-              <button type="submit" class="btn green-btn" style="font-size:11px;padding:4px 10px">✓ 已下架</button>
-            </form>
-          </div>
-          {% endfor %}
-        </div>
+        <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
       </div>
-      {% else %}
-      <div class="case {{ c.action.color }}">
-        <div class="case-domain">{{ c.domain }}</div>
-        <div class="case-film">{{ c.film_title or '—' }}</div>
-        <div class="case-action {{ c.action.color }}">{{ c.action.label }}</div>
-        <a class="case-url" href="{{ c.url }}" target="_blank" rel="noopener" title="{{ c.url }}">🔗 查看頁面</a>
-        <div class="case-days">{{ c.days_since }}</div>
-        <div class="case-btns">
-          <form method="post" action="/update/{{ c.id }}" style="display:inline">
-            <input type="hidden" name="status" value="removed">
-            <button type="submit" class="btn green-btn">✓ 已下架</button>
-          </form>
-        </div>
-      </div>
-      {% endif %}
-      {% else %}
-      <div class="empty">無</div>
-      {% endfor %}
+      {% else %}<div class="empty">無</div>{% endfor %}
     </div>
-  </div>
+  </details>
 
-  <!-- Done -->
-  <div class="section">
-    <div class="section-title"><span class="dot-green">●</span> 完成 <span>({{ done|length }})</span></div>
-    <div class="case-list">
+  <details>
+    <summary>完成<span class="n">{{ done|length }}</span></summary>
+    <div>
       {% for c in done %}
-      {% if c.is_batch %}
-      <div class="case-group grey">
-        <div class="case-group-header" onclick="toggleBatchGroup('{{ c.batch_id }}', this)">
-          <div class="case-domain">{{ c.domain }}</div>
-          <div class="case-film">{{ c.film_title or '—' }}</div>
-          <span class="batch-count">{{ c.batch_cases|length }} URLs</span>
-          <div class="case-action">{{ c.action.label }}</div>
-          <div class="case-days">{{ c.days_since }}</div>
-          <span class="expand-icon" id="expand-icon-{{ c.batch_id }}">▾</span>
-        </div>
-        <div class="batch-url-list" id="batch-{{ c.batch_id }}">
-          {% for sub in c.batch_cases %}
-          <div class="batch-url-row">
-            <a class="batch-url-link" href="{{ sub.url }}" target="_blank" rel="noopener" title="{{ sub.url }}">{{ sub.url }}</a>
-            <span class="url-status-badge {{ sub.status }}">{{ sub.status }}</span>
-          </div>
-          {% endfor %}
-        </div>
+      <div class="row {{ c.action.color }}">
+        <span class="dom">{{ c.domain }}</span>
+        <span class="film">{{ c.film_title or '' }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>
+        <span class="label">{{ c.action.label }}</span>
+        <div class="btns"><button class="btn ghost" onclick="reopenCase({{ c.id }}, this)" title="網址又出現了">重開</button></div>
+        <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
       </div>
-      {% else %}
-      <div class="case grey">
-        <div class="case-domain">{{ c.domain }}</div>
-        <div class="case-film">{{ c.film_title or '—' }}</div>
-        <div class="case-action">{{ c.action.label }}</div>
-        <a class="case-url" href="{{ c.url }}" target="_blank" rel="noopener" title="{{ c.url }}">🔗 查看頁面</a>
-        <div class="case-days">{{ c.days_since }}</div>
-        <button class="btn grey" style="font-size:11px;padding:4px 10px;margin-left:6px"
-          onclick="reopenCase({{ c.id }}, this)" title="URL 仍存在？重開此案件重新送表">↩ 重開</button>
-      </div>
-      {% endif %}
-      {% else %}
-      <div class="empty">尚無完成案件</div>
-      {% endfor %}
+      {% else %}<div class="empty">無</div>{% endfor %}
     </div>
-  </div>
+  </details>
+
+  <details>
+    <summary>站政策<span class="n">{{ sites|length }}</span></summary>
+    <div>
+      <div class="hint">寄信＝主機商收信會處理；只送搜尋引擎＝寄了沒用；不是盜版站＝巡查不再列出。系統每週依結果自動調整，你改過的就不再自動改。</div>
+      <table>
+        <tr><th>網站</th><th>政策</th><th>理由</th></tr>
+        {% for s in sites %}
+        <tr><td>{{ s.domain }}</td>
+          <td><select onchange="setPolicy('{{ s.domain }}', this.value)">
+            {% for v, l in [('email','寄信'),('search_only','只送搜尋引擎'),('benign','不是盜版站')] %}
+            <option value="{{ v }}" {% if s.policy == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+          </select></td>
+          <td class="film">{{ s.reason or '' }}{% if not s.auto %}（你設的）{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </details>
 
 </div>
+<div class="toast" id="toast"></div>
 
 <script>
-async function addCase() {
-  const url     = document.getElementById("url-input").value.trim();
-  const film    = document.getElementById("film-input").value.trim();
-  const filmUrl = document.getElementById("film-url-input").value.trim();
-  const msg     = document.getElementById("add-msg");
-  if (!url) { msg.textContent = "請輸入 URL"; return; }
-  if (!film) { msg.style.color="#ff9800"; msg.textContent = "請先選擇侵權影片"; return; }
-  msg.textContent = "調查中...";
-  const fd = new FormData();
-  fd.append("url", url);
-  fd.append("film_title", film);
-  if (filmUrl) fd.append("film_url", filmUrl);
-  const r = await fetch("/add", { method: "POST", body: fd });
-  const d = await r.json();
-  if (d.ok) {
-    msg.style.color = "#4caf50";
-    msg.textContent = d.message;
-    document.getElementById("url-input").value = "";
-    document.getElementById("film-select").value = "";
-    document.getElementById("film-input").value = "";
-    document.getElementById("film-url-input").value = "";
-    setTimeout(() => location.reload(), 3000);
-  } else {
-    msg.style.color = "#ff6b6b";
-    msg.textContent = d.error;
-  }
-}
-
-async function runMonitor() {
-  const out = document.getElementById("monitor-out");
-  out.style.display = "block";
-  out.textContent = "掃描所有 DMCA 回信中...";
-  const r = await fetch("/run-monitor", { method: "POST" });
-  const d = await r.json();
-  out.textContent = d.output;
-  // 若有 removed，自動刷新頁面
-  if (d.output && d.output.includes("removed=") && !d.output.includes("removed=0")) {
-    setTimeout(() => location.reload(), 2000);
-  }
-}
-
-async function checkAll(btn) {
-  const out = document.getElementById("check-out");
-  out.style.display = "block";
-  out.textContent = "檢查中，請稍候（約 10–30 秒）...";
-  btn.disabled = true;
-  btn.textContent = "⏳ 檢查中...";
-  const r = await fetch("/check-all", { method: "POST" });
-  const d = await r.json();
-
-  const icons = { removed: "✅", up: "❌", check: "⚠️", unknown: "❓" };
-  let txt = `掃描完成\n`;
-  txt += `✅ 已確認下架：${d.confirmed}　`;
-  txt += `❌ 仍在線：${d.up}　`;
-  txt += `⚠️ 請手動確認：${d.need_check}\n`;
-  txt += `${"─".repeat(60)}\n`;
-  for (const item of d.results) {
-    const icon = icons[item.verdict] || "❓";
-    txt += `${icon}  ${item.domain.padEnd(26)} ${item.label}\n`;
-  }
-  if (d.need_check > 0) {
-    txt += `\n⚠️  標記「請手動確認」的網站，請點連結親眼查看後再按「✓ 已下架」`;
-  }
-  out.textContent = txt;
-  btn.disabled = false;
-  btn.textContent = "🔍 檢查所有連結是否下架";
-  if (d.confirmed > 0) setTimeout(() => location.reload(), 3000);
-}
-
-async function fillGoogle(caseId) {
-  const r = await fetch(`/fill-google/${caseId}`, { method: "POST" });
-  const d = await r.json();
-
-  // ── 重複偵測：自動同步 report ID，移至處理中 ──────────────────────────
-  if (d.error === "duplicate_google" && d.conflicts && d.conflicts.length) {
-    const c = d.conflicts[0];
-    showCaseNotice(caseId,
-      `⚠️ 已有 Google 檢舉（case #${c.existing_case_id}，report ${c.report_id}）`,
-      "orange"
-    );
-    // 自動同步 report ID → 案件移出「需要你操作」
-    await fetch(`/set-google-report/${caseId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ report_id: c.report_id })
-    });
-    setTimeout(() => location.reload(), 1500);
-    return;
-  }
-
-  if (d.error) {
-    showCaseNotice(caseId, "❌ " + d.error, "red");
-    return;
-  }
-
-  const btn = document.getElementById(`fill-btn-${caseId}`);
-  if (btn) btn.textContent = "⏳ 等待提交...";
-  // 輪詢直到 google_report_id 出現（最多 5 分鐘）
-  for (let i = 0; i < 150; i++) {
-    await new Promise(res => setTimeout(res, 2000));
-    try {
-      const res = await fetch("/api/cases");
-      const cases = await res.json();
-      const c = cases.find(x => x.id === caseId);
-      if (c && c.google_report_id) {
-        if (btn) btn.textContent = "✅ 已提交";
-        const span = document.createElement("span");
-        span.className = "google-id";
-        span.title = "Google 檢舉 ID";
-        span.textContent = "🔖 " + c.google_report_id;
-        btn.insertAdjacentElement("afterend", span);
-        break;
-      }
-    } catch(e) {}
-  }
-}
-
-function showCaseNotice(caseId, msg, color) {
-  const row = document.getElementById(`fill-btn-${caseId}`)
-    ?.closest(".case") || document.querySelector(`[data-id="${caseId}"]`);
-  if (!row) return;
-  let notice = row.querySelector(".dup-notice");
-  if (!notice) {
-    notice = document.createElement("div");
-    notice.className = "dup-notice";
-    notice.style.cssText = "font-size:12px;padding:4px 8px;border-radius:4px;margin-top:4px;grid-column:1/-1";
-    row.appendChild(notice);
-  }
-  notice.style.background = color === "orange" ? "#7a4a00" : "#6a0000";
-  notice.style.color = "#fff";
-  notice.textContent = msg;
-}
-
-function toggleBatchGroup(batchId, headerEl) {
-  const list = document.getElementById("batch-" + batchId);
-  const icon = document.getElementById("expand-icon-" + batchId);
-  if (!list) return;
-  const open = list.style.display === "block";
-  list.style.display = open ? "none" : "block";
-  if (icon) icon.textContent = open ? "▾" : "▴";
-}
-
-function toggleBulk() {
-  const p = document.getElementById("bulk-panel");
-  const b = document.getElementById("bulk-toggle-btn");
-  p.style.display = p.style.display === "none" ? "block" : "none";
-  b.textContent = p.style.display === "none" ? "批量送出 ▾" : "批量送出 ▴";
-}
-
-async function addBulk() {
-  const raw      = document.getElementById("bulk-urls").value;
-  const film     = document.getElementById("bulk-film-input").value.trim();
-  const filmUrl  = document.getElementById("bulk-film-url-input").value.trim();
-  const msg      = document.getElementById("add-msg");
-  const urls     = raw.split("\n").map(u => u.trim()).filter(u => u.startsWith("http"));
-  if (!urls.length) { msg.textContent = "請輸入至少一個 URL"; return; }
-  if (!film) { msg.style.color="#ff9800"; msg.textContent = "請先選擇侵權影片（X DMCA 需要具體片名）"; return; }
-  msg.style.color = "#eee";
-  msg.textContent = `送出 ${urls.length} 個 URL 中...`;
-  const body = { urls, film_title: film };
-  if (filmUrl) body.film_url = filmUrl;
-  const r = await fetch("/add-bulk", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(body)
-  });
-  const d = await r.json();
-  msg.style.color = d.ok ? "#4caf50" : "#ff6b6b";
-  msg.textContent = d.message || d.error;
-  if (d.ok) {
-    document.getElementById("bulk-urls").value = "";
-    document.getElementById("bulk-film-select").value = "";
-    document.getElementById("bulk-film-input").value = "";
-    document.getElementById("bulk-film-url-input").value = "";
-    setTimeout(() => location.reload(), 4000);
-  }
-}
-
-async function sendPending(caseId, btn) {
-  btn.disabled = true;
-  btn.textContent = "送出中...";
-  const r = await fetch(`/send-pending/${caseId}`, { method: "POST" });
-  const d = await r.json();
-  if (d.ok) {
-    btn.textContent = "✅ 已送出";
-    btn.style.background = "#2a7a2a";
-    setTimeout(() => location.reload(), 2000);
-  } else {
-    btn.textContent = "❌ 失敗";
-    btn.disabled = false;
-    alert(d.error);
-  }
-}
-
-async function fillTwitter(caseId) {
-  const btn = document.getElementById(`tw-btn-${caseId}`);
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ 開啟中..."; }
-
-  const r = await fetch(`/fill-twitter/${caseId}`, { method: "POST" });
-  const d = await r.json();
-
-  if (d.error === "duplicate_twitter") {
-    showCaseNotice(caseId, `⚠️ 已有 Twitter 記錄（${d.report_id}）`, "orange");
-    if (btn) { btn.disabled = false; btn.textContent = "🐦 X 填表"; }
-    return;
-  }
-  if (d.error) {
-    showCaseNotice(caseId, "❌ " + d.error, "red");
-    if (btn) { btn.disabled = false; btn.textContent = "🐦 X 填表"; }
-    return;
-  }
-
-  if (btn) btn.textContent = "⏳ 等待提交...";
-  // 輪詢 twitter_report_id（最多 5 分鐘）
-  for (let i = 0; i < 150; i++) {
-    await new Promise(res => setTimeout(res, 2000));
-    try {
-      const res = await fetch("/api/cases");
-      const cases = await res.json();
-      const c = cases.find(x => x.id === caseId);
-      if (c && c.twitter_report_id) {
-        if (btn) { btn.textContent = "✅ 已提交"; btn.disabled = false; }
-        const span = document.createElement("span");
-        span.className = "twitter-id";
-        span.title = "Twitter/X 案件編號";
-        span.textContent = "🔖 " + c.twitter_report_id;
-        btn.insertAdjacentElement("afterend", span);
-        setTimeout(() => location.reload(), 2000);
-        break;
-      }
-    } catch(e) {}
-  }
-  if (btn && btn.textContent === "⏳ 等待提交...") {
-    btn.textContent = "🐦 X 填表";
-    btn.disabled = false;
-  }
-}
-
-async function setTwitterManual(caseId) {
-  const id = prompt("輸入 Twitter/X 案件編號（或填 X-YYYYMMDD-submitted）：");
-  if (!id || !id.trim()) return;
-  const r = await fetch(`/set-twitter-report/${caseId}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ report_id: id.trim() })
-  });
-  const d = await r.json();
-  if (d.ok) {
-    setTimeout(() => location.reload(), 500);
-  } else {
-    alert("設定失敗：" + (d.error || "未知錯誤"));
-  }
-}
-
-// Enter 送出
-// ── 片單 dropdown ──────────────────────────────────────────────
 let _films = [];
-
-function _seriesLabel(s) {
-  return s === "theboys" ? "TheBoys" : s === "original" ? "Original" : "Collections";
+function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.style.display = "block"; setTimeout(() => el.style.display = "none", 1800); }
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok || d.error) throw new Error(d.error || ("HTTP " + r.status));
+  return d;
 }
 
 async function loadFilms() {
-  try {
-    const r = await fetch("/films-data");
-    _films = await r.json();
-
-    const groups = { original: [], theboys: [], collections: [] };
-    _films.forEach(f => {
-      const g = groups[f.series] || groups.collections;
-      g.push(f);
-    });
-
-    function buildSelect(sel, placeholder) {
-      sel.innerHTML = `<option value="">${placeholder}</option>`;
-      ["original", "theboys", "collections"].forEach(series => {
-        if (!groups[series].length) return;
-        const og = document.createElement("optgroup");
-        og.label = _seriesLabel(series);
-        groups[series].forEach(f => {
-          const opt = document.createElement("option");
-          opt.value = f.id;
-          opt.textContent = `${f.title}${f.year ? "  ("+f.year+")" : ""}`;
-          og.appendChild(opt);
-        });
-        sel.appendChild(og);
-      });
+  try { _films = await (await fetch("/films-data")).json(); } catch (e) { return; }
+  document.querySelectorAll(".film-select").forEach(sel => {
+    for (const f of _films) {
+      const o = document.createElement("option"); o.value = f.id; o.textContent = f.title; sel.appendChild(o);
     }
-
-    buildSelect(document.getElementById("film-select"), "選擇侵權影片（必選）");
-    buildSelect(document.getElementById("bulk-film-select"), "選擇侵權影片（必選）");
-
-    document.getElementById("film-select").addEventListener("change", function() {
-      const f = _films.find(x => x.id === this.value);
-      document.getElementById("film-input").value = f ? f.title : "";
-      document.getElementById("film-url-input").value = f ? f.url : "";
-    });
-    document.getElementById("bulk-film-select").addEventListener("change", function() {
-      const f = _films.find(x => x.id === this.value);
-      document.getElementById("bulk-film-input").value = f ? f.title : "";
-      document.getElementById("bulk-film-url-input").value = f ? f.url : "";
-    });
-  } catch(e) {
-    console.warn("films.json 載入失敗", e);
-  }
-}
-
-async function reopenCase(caseId, btn) {
-  if (!confirm("重開此案件？狀態將從「完成」改回「已提交」。")) return;
-  btn.disabled = true;
-  btn.textContent = "處理中…";
-  try {
-    const res = await fetch(`/reopen/${caseId}`, { method: "POST" });
-    const data = await res.json();
-    if (data.ok) {
-      location.reload();
-    } else {
-      alert("重開失敗：" + (data.error || "未知錯誤"));
-      btn.disabled = false;
-      btn.textContent = "↩ 重開";
-    }
-  } catch (e) {
-    alert("請求失敗：" + e);
-    btn.disabled = false;
-    btn.textContent = "↩ 重開";
-  }
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("url-input").addEventListener("keydown", e => {
-    if (e.key === "Enter") addCase();
+    if (sel.dataset.default) sel.value = sel.dataset.default;
   });
-  loadFilms();
-});
+}
+const film = id => _films.find(f => f.id === id) || {};
+
+async function decide(id, decision) {
+  const slug = (document.getElementById("cand-film-" + id) || {}).value || "";
+  if (decision === "confirm" && !slug && !confirm("沒選哪部片，會用作品總頁當授權範例。繼續？")) return;
+  try { await post(`/candidate/${id}`, { decision, film_slug: slug }); document.getElementById("cand-" + id).remove(); toast(decision === "confirm" ? "已建案" : "已略過"); }
+  catch (e) { alert(e.message); }
+}
+async function pasted(engine, ids, btn) {
+  btn.disabled = true;
+  try { await post("/pasted", { engine, ids }); location.reload(); } catch (e) { alert(e.message); btn.disabled = false; }
+}
+async function rejected(id, choice) { try { await post(`/google-rejected/${id}`, { choice }); location.reload(); } catch (e) { alert(e.message); } }
+async function setPolicy(domain, policy) { try { await post("/site-policy", { domain, policy }); toast("已更新"); } catch (e) { alert(e.message); } }
+async function setStatus(id, status) {
+  const fd = new FormData(); fd.append("status", status);
+  await fetch(`/update/${id}`, { method: "POST", body: fd }); location.reload();
+}
+function copyText(btn) {
+  const text = btn.closest(".field").querySelector(".field-value").textContent;
+  navigator.clipboard.writeText(text).then(() => { btn.textContent = "已複製"; setTimeout(() => btn.textContent = "複製", 1200); });
+}
+
+async function addCase() {
+  const url = document.getElementById("url-input").value.trim();
+  const f = film(document.getElementById("film-select").value);
+  const msg = document.getElementById("add-msg");
+  if (!url) return;
+  const fd = new FormData();
+  fd.append("url", url); fd.append("film_title", f.title || "JAOfilm series");
+  fd.append("film_url", f.url || ""); fd.append("film_slug", f.id || "");
+  const d = await (await fetch("/add", { method: "POST", body: fd })).json();
+  msg.textContent = d.error || d.message;
+  if (d.ok) { document.getElementById("url-input").value = ""; setTimeout(() => location.reload(), 4000); }
+}
+async function addBulk() {
+  const urls = document.getElementById("bulk-urls").value.split("\n").map(s => s.trim()).filter(Boolean);
+  const f = film(document.getElementById("bulk-film-select").value);
+  const msg = document.getElementById("add-msg");
+  if (!urls.length) return;
+  if (!f.id) { msg.textContent = "請選哪部片"; return; }
+  try { const d = await post("/add-bulk", { urls, film_title: f.title, film_url: f.url, film_slug: f.id }); msg.textContent = d.message; setTimeout(() => location.reload(), 6000); }
+  catch (e) { msg.textContent = e.message; }
+}
+
+async function sendPending(id, btn) {
+  if (!confirm("確認送出這封法律聲明？")) return;
+  btn.disabled = true;
+  try { const d = await post(`/send-pending/${id}`); toast(d.message); setTimeout(() => location.reload(), 1200); } catch (e) { alert(e.message); btn.disabled = false; }
+}
+async function fillTwitter(id, btn) {
+  btn.disabled = true; btn.textContent = "開啟中…";
+  try { const d = await post(`/fill-twitter/${id}`); btn.textContent = "在 Chrome 送出後回來輸入編號"; toast(d.message); }
+  catch (e) { alert(e.message === "duplicate_twitter" ? "這件已經送過 X 表單" : e.message); btn.disabled = false; btn.textContent = "開 X 表單"; }
+}
+async function setTwitterManual(id) {
+  const v = prompt("X 案件編號（確認信裡的 LEGAL-xxxx；沒有就填 X-日期-submitted）：");
+  if (!v || !v.trim()) return;
+  try { await post(`/set-twitter-report/${id}`, { report_id: v.trim() }); location.reload(); } catch (e) { alert(e.message); }
+}
+async function reopenCase(id, btn) {
+  if (!confirm("重開這件？會回到處理中，並重新進貼上清單。")) return;
+  btn.disabled = true;
+  try { await post(`/reopen/${id}`); location.reload(); } catch (e) { alert(e.message); btn.disabled = false; }
+}
+
+document.addEventListener("DOMContentLoaded", loadFilms);
 </script>
 </body>
 </html>

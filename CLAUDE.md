@@ -10,46 +10,38 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 
 ---
 
-## 日常使用（正常狀況下你只需要這幾件事）
+## 日常使用（策略 v1，2026-12-11 起；全文 `STRATEGY.md`）
 
-### 1. 新增侵權 URL
-開 `http://localhost:5002` → 貼 URL → 按「調查 + 申訴」→ 系統自動處理
+每週一 Telegram 收到週報後，開 `http://localhost:5002`，由上往下三塊：
+1. **要你決定**：巡查找到的候選（是盜版／不是／整站都不是）、X 表單待送、Google 拒絕、主機商補件。按「是盜版」＝你確認侵權，系統建案並依站政策寄信。
+2. **本週要貼**：依片分組的 Google／Bing 清單，三個欄位一鍵複製，貼進表單送出後按「已送出」。Google 不再自動填表。
+3. **成績**：每部片在 Google 前 30 名還看得到幾個盜版，目標 0。
 
-### 2. Google DMCA 填表
-按「填表」→ Chrome Debug Mode 必須開著 → Chrome 自動跑完 wizard + 填所有欄位 → 你勾 reCAPTCHA → 按「提交」→ **系統自動偵測成功頁、抓檢舉 ID、更新儀表板**
+手動新增網址、處理中、完成、站政策都在頁面下方收起來的區塊。
 
-### 3. 掃描 DMCA 回信
-按「掃描所有 DMCA 回信」→ 自動處理（見下方自動執行說明）
-
-### 4. 需人工的情況（紅色清單）
-- **主機商補件** → 收到 email → 手動回覆（法人全名 + 偽證聲明）
-- **URL 仍存在但主機商稱已移除** → 手動確認後按「✓ 已下架」
-
----
-
-## 自動執行的事（不需要你操作）
+## 自動執行的事
 
 | 排程 | 動作 |
 |------|------|
-| URL 輸入後立即 | 調查 + 生成 notice + 寄出 host/CF email |
-| 每小時 | monitor.py 掃描**所有** DMCA 回信（任意寄件人）|
-| → 「已移除」類型 | ping URL → 確認 404 → 自動標 removed |
-| → CF 含主機商 | 解析主機商 email → 自動補寄 host notice |
-| → 主機商拒絕 | 記備註（denied）|
-| 每 8 小時 | 案件 review → macOS 通知（總數）；**只有出現還沒通知過的新案件才傳 Telegram**（jao-notify warn，已通知的 id 記在 `logs/.human_notified.json`，處理掉會移出，之後再變回待處理會再通知） |
-| 自動確認下架時 | macOS 通知 ＋ Telegram（jao-notify info）。其餘通知（新案件調查完成、自動處理 CF 回信）只在 Mac：是你在電腦前觸發或例行事務 |
+| 建案時 | 查主機 → 站政策是「寄信」才寄主機商／CF；X 走線上表單；其餘標「待貼 Google／Bing」 |
+| 每小時 | monitor.py 掃 DMCA 回信；Google 移除信＝結案「搜尋已清除」（網頁也掉＝已下架），拒絕信＝列給你 |
+| 每 8 小時 | 需要你的新案件才傳 Telegram（`logs/.human_notified.json`） |
+| 每週一 10:00 | `weekly()`：重算站政策 → ping 已送網址 → `discover.py` 查 Google（DataForSEO、safe=off）→ 候選＋成績＋搜尋側結案 → Telegram 摘要。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
 
----
+站政策（`sites` 表）：`email`＝主機商有回應、`search_only`＝寄 30 天沒下架、`benign`＝不是盜版站。`auto=1` 每週依結果重算，介面改過的 `auto=0` 不動。
+結案：貼 Google 14 天後連續兩週查不到、送出滿 30 天 → `closed`（搜尋已清除）。巡查有錯誤時不判斷。
 
 ## 工具檔案
 
 | 檔案 | 用途 |
 |------|------|
 | `app.py` | **Flask Dashboard**（port 5002，主入口）|
-| `templates/index.html` | Dashboard UI（填表 / 掃描 / 統計）|
-| `main.py` | 調查 URL + 生成 notice + 存 DB + 更新狀態 |
+| `templates/index.html` | Dashboard UI（要你決定／本週要貼／成績）|
+| `filing.py` | 建案＋站政策（`file_case`、`relearn_policies`），儀表板與巡查都走這裡 |
+| `discover.py` | 每週 Google 巡查（DataForSEO）→ 候選、成績、搜尋側結案；`--dry-run` 只印查詢 |
+| `STRATEGY.md` | 策略 v1 與實作進度 |
+| `main.py` | 舊 CLI（調查 + 生成 notice），儀表板不再用 |
 | `mailer.py` | Email 批次寄出（含 `--auto-send` 全自動模式）|
-| `google_dmca.py` | Google DMCA Playwright 全自動填表 + 自動回報 report ID |
 | `monitor.py` | Gmail API 掃描**所有** DMCA 回信 → URL 驗證 → 自動標 removed |
 | `reinvestigate.py` | RDAP 重查 abuse email（找不到時用）|
 | `investigate.py` | WHOIS / IP / Cloudflare 偵測 |
@@ -57,7 +49,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | `tracker.py` | SQLite CRUD（含 `google_report_id` 欄位）|
 | `config.py` | 常數、白名單、平台聯絡方式 |
 | `open_chrome_debug.sh` | 開啟 Chrome CDP debug mode |
-| `tracker.db` | SQLite 案件資料庫（不入 git）|
+| `tracker.db` | SQLite：`cases`、`sites`、`candidates`、`scores`（不入 git；改版前備份在 `backups/`）|
 | `notices/` | 已生成的 notice 文字檔 |
 | `.env` | SMTP 密碼 + API key（不入 git）|
 | `.gmail_credentials.json` | Gmail OAuth（不入 git）|
@@ -79,7 +71,7 @@ tail -f ~/Projects/tools/jaofilm-dmca/logs/app.log
 
 ---
 
-## Chrome Debug Mode（Twitter/X + Google DMCA 前置）
+## Chrome Debug Mode（只剩 Twitter/X 填表需要）
 
 ```bash
 bash open_chrome_debug.sh
@@ -126,7 +118,7 @@ bash open_chrome_debug.sh   # 開啟獨立 Chrome
 
 ## 平台優先順序
 
-1. **Google DMCA** → 斷搜尋流量，乘數效果最大（`google_dmca.py`）
+1. **Google／Bing** → 斷搜尋流量，每週貼一次清單（2026-12-11 起不再自動填表）
 2. **Cloudflare** → email 寄 `abuse@cloudflare.com`（回信會揭露主機商）
 3. **主機商** → `mailer.py` 自動寄
 4. **PH / XV / Telegram** → `mailer.py` 自動寄
@@ -135,33 +127,9 @@ bash open_chrome_debug.sh   # 開啟獨立 Chrome
 
 ## 重要技術注意（2026-06-03 更新）
 
-### Google DMCA Wizard 流程（現行，2026-06-03 修正）
+### Google DMCA 表單
 
-```
-Google 搜尋（頂層，單一 radio）
-  → nth(0) 點選子類型「Google 搜尋」（非 AI Overviews）
-  → 否（不是 AI 生成內容）
-  → 法律原因
-  → 智慧財產
-  → 版權
-  → nth(0)（是版權所有人）
-  → 其他（影片類型）
-  → 點擊「提出申訴」link
-  → 填表單（aria-label 欄位，非 <label> 元素）
-  → 日期：格式「3 6月 2026」，需含月份比對避免點到錯月
-  → 填完後輪詢成功頁 → 自動抓 report ID → POST /google-dmca-reported
-```
-
-⚠️ **舊流程已失效**：2026 年 Google 改版後，「第二個 Google 搜尋 radio count>1」的判斷不再適用。
-
-### 表單欄位 aria-label（Google DMCA 表單）
-
-| 欄位 | aria-label |
-|------|-----------|
-| 著作說明 | `在這裡輸入說明` |
-| 版權著作 URL | `在這裡輸入範例` |
-| 侵權 URL | `在這裡輸入網址` |
-| 簽名 | `簽名` |
+2026-12-11 起不自動填表（Playwright 跟著 Google 改版一直壞）。表單：`https://reportcontent.google.com/forms/dmca_search`，每部片一組（著作說明、授權範例網址、侵權網址），官方建議一張 10 到 100 條。Bing：`https://www.microsoft.com/en-us/concern/dmca`。
 
 ### monitor.py 分類邏輯
 
@@ -181,9 +149,8 @@ Google 搜尋（頂層，單一 radio）
 - **Cloudflare form 封鎖 bot** → 改用 email，不用填表單
 - **簽名驗證**：Google 要求完全符合 First + Last（CHIH WEI JAO）
 - **主機商補件**（如 Razorblade）：需提供法人全名 + 偽證聲明
-- **browser_filler.py 已棄用**：browser-use 太貴（Opus $5/次）
 - **Gmail API**：jao@jaofilm.com 帳號，JAOfilm Autoposter GCP 專案
-- **subprocess 無 stdin**：google_dmca.py 不可用 `input()`，否則 EOFError crash
+- **subprocess 無 stdin**：twitter_dmca.py 等子程式不可用 `input()`，否則 EOFError crash
 
 ---
 
@@ -201,5 +168,5 @@ JAO_ANTHROPIC_API_KEY=<備用>
 
 ## 尚未建立
 
-- **Discovery**：自動掃描新侵權 URL（SerpAPI / Google Custom Search API）
+- 站內巡查、縮圖比對（見 `STRATEGY.md` 實作進度）
 - **自動回覆**：設計決策保持人工確認，避免發出錯誤法律聲明
