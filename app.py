@@ -180,35 +180,56 @@ def _films_by(key):
         return {}
 
 
+BING_MAX_URLS = 10   # Bing 一張表單最多 10 條網址，而且一張只能一部作品
+
+
 def paste_groups(cases, engine):
-    """本週要貼的清單：依片分組。Google 表單每組要「著作說明＋授權範例網址＋侵權網址」。"""
+    """本週要貼的清單：一部片一組（表單每組要「著作說明＋授權範例網址＋侵權網址」）。
+    哪部片先看網址本身（盜版站網址常寫 the-boys-10、jaofilm-02），對不到才用案件記的片，
+    再對不到就歸「JAOfilm 系列」配片庫頁。已確認下線的網址不放。"""
     col = "google_pasted" if engine == "google" else "bing_pasted"
     by_slug, by_title = _films_by("id"), _films_by("title")
+    films = discover.load_films()
+    gone = {u for u, v in tracker.url_verdicts().items() if v == "removed"}
     groups = {}
     for c in cases:
         if c["status"] not in ("submitted", "closed") or not c.get("search_state") or c.get(col):
             continue
         if filing.is_x(c.get("platform")):
             continue
-        film = by_slug.get(c.get("film_slug")) or by_title.get(c.get("film_title")) or {}
-        url = c.get("film_url") or film.get("url") or CATALOG_URL
-        title = film.get("title") or ("JAOfilm 作品（未指定哪部）" if url == CATALOG_URL else c.get("film_title"))
-        g = groups.setdefault(url, {"title": title, "film_url": url, "ids": [], "urls": []})
-        g["ids"].append(c["id"])
+        case_film = by_slug.get(c.get("film_slug")) or by_title.get(c.get("film_title"))
         for u in tracker.get_all_urls(c):
             u = u.strip().rstrip(".,;)>]\"'")
-            if u.startswith("http") and not filing.is_legitimate(u):
+            if not u.startswith("http") or filing.is_legitimate(u) or u in gone:
+                continue
+            film = discover.match_film(u.replace("_", " ").replace("-", " "), films) or case_film
+            if film:
+                key, title, url = film["url"], film["title"], film["url"]
+            elif c.get("film_url"):
+                key, title, url = c["film_url"], c.get("film_title"), c["film_url"]
+            else:
+                key, title, url = CATALOG_URL, "JAOfilm series (multiple episodes)", CATALOG_URL
+            g = groups.setdefault(key, {"title": title, "film_url": url, "ids": [], "urls": []})
+            if c["id"] not in g["ids"]:
+                g["ids"].append(c["id"])
+            if u not in g["urls"]:
                 g["urls"].append(u)
     out = []
     for g in groups.values():
-        g["urls"] = list(dict.fromkeys(g["urls"]))
         if g["film_url"] == CATALOG_URL:
             g["description"] = (f"Original adult films produced and owned by JAOfilm (catalog: {CATALOG_URL}). "
                                 "The listed pages host unauthorized copies of these films.")
         else:
-            g["description"] = (f'Original adult film "{g["title"]}", produced and owned by JAOfilm. '
-                                f'Official page: {g["film_url"]}. The listed pages host unauthorized copies of this film.')
-        out.append(g)
+            g["description"] = (f'Original adult film "{g["title"]}" produced and exclusively owned by JAOfilm, '
+                                f'available officially at {g["film_url"]}. '
+                                "The listed pages host or link to unauthorized copies of this film.")
+        size = BING_MAX_URLS if engine == "bing" else len(g["urls"]) or 1
+        chunks = [g["urls"][i:i + size] for i in range(0, len(g["urls"]), size)]
+        for i, chunk in enumerate(chunks):
+            part = dict(g, urls=chunk)
+            if len(chunks) > 1:
+                part["title"] = f'{g["title"]}（{i + 1}/{len(chunks)}）'
+            out.append(part)
     return sorted(out, key=lambda g: -len(g["urls"]))
 
 
@@ -556,9 +577,15 @@ def add_bulk():
     return jsonify({"ok": True, "message": f"正在處理 {len(urls)} 個網址，稍後重新整理查看結果"})
 
 
+_FILEMOON = re.compile(r"^https?://(?:www\.)?(filemoon\.[a-z]+)/[de]/([a-z0-9]+)", re.I)
+
+
 def _ping_url(url: str) -> int:
     """回傳 HTTP status code；連線失敗回傳負數"""
     import requests as _req
+    m = _FILEMOON.match(url)
+    if m:   # 頁面永遠 200（前端殼），影片刪了只有 API 會回 404（2026-12-11 實測）
+        url = f"https://{m.group(1)}/api/videos/{m.group(2)}/details"
     try:
         resp = _req.get(
             url, timeout=12, allow_redirects=True,
@@ -643,6 +670,7 @@ def check_all():
             code = _ping_url(u)
             v, lbl = _code_to_verdict(code)
             url_results.append((u, code, v, lbl))
+            tracker.record_url_check(u, v, code, date.today().isoformat())
 
         # 主 URL 決定整體 verdict（其餘 URL 僅統計）
         primary_code    = next((code for u, code, v, lbl in url_results if u == r["url"]), -9)
@@ -670,6 +698,33 @@ def check_all():
     up        = sum(1 for r in results if r["verdict"] == "up")
     need_check = sum(1 for r in results if r["verdict"] == "check")
     return {"results": results, "confirmed": confirmed, "up": up, "need_check": need_check}
+
+
+REPASTE_DAYS = 60   # Google／Bing 通常幾週內處理完；滿 60 天網址還在就再送一次
+
+
+def requeue_still_live(today=None):
+    """送過 Google／Bing 滿 REPASTE_DAYS 天、網址還沒全部確認下線的案件，排回本週待貼。
+    擋機器的站（403／429）算「還在」：重送一條已下線的網址沒有壞處，漏掉一條還在的才有。"""
+    today = today or date.today()
+    verdicts = tracker.url_verdicts()
+    out = {"google": [], "bing": []}
+    for r in tracker.list_all():
+        c = dict(r)
+        if c["status"] != "submitted" or not c.get("search_state") or filing.is_x(c.get("platform")):
+            continue
+        urls = [u for u in tracker.get_all_urls(c) if u.startswith("http") and not filing.is_legitimate(u)]
+        if not urls or all(verdicts.get(u) == "removed" for u in urls):
+            continue
+        for engine, col in (("google", "google_pasted"), ("bing", "bing_pasted")):
+            sent = c.get(col)
+            if sent and (today - date.fromisoformat(sent)).days >= REPASTE_DAYS:
+                fields = {col: None}
+                if engine == "google":
+                    fields["search_state"] = "to_paste"
+                tracker.set_fields(c["id"], **fields)
+                out[engine].append(c["id"])
+    return out
 
 
 @app.route("/api/cases")
@@ -742,6 +797,7 @@ def weekly():
     """每週一：重算站政策 → 檢查已送網址是否下線 → 巡查 Google → Telegram 一則摘要"""
     changes = filing.relearn_policies()
     pings = check_all()
+    requeued = requeue_still_live()
     # 縮圖參考庫：WORK_MAIN 有接上才補（只算新輸出的檔，新片自動進來）
     try:
         import fingerprint
@@ -763,6 +819,9 @@ def weekly():
         parts.append(f"{r['new_candidates']} 個新候選待確認")
     if n_paste:
         parts.append(f"{n_paste} 條網址待貼 Google／Bing")
+    n_re = len(set(requeued["google"]) | set(requeued["bing"]))
+    if n_re:
+        parts.append(f"{n_re} 件送過 {REPASTE_DAYS} 天網址還在，已排回待貼")
     if pings.get("confirmed"):
         parts.append(f"{pings['confirmed']} 件確認下架")
     if r.get("closed"):

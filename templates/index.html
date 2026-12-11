@@ -114,8 +114,7 @@
   </div>
   {% for g in groups %}
   <div class="d-group">
-    <div class="d-ghead"><b>{{ g.title }}</b><span class="d-tag">{{ g.urls|length }} 條</span>
-      <button class="b-link" onclick="pasted('{{ engine }}', {{ g.ids|tojson }}, this)">這組已送出</button></div>
+    <div class="d-ghead"><b>{{ g.title }}</b><span class="d-tag">{{ g.urls|length }} 條</span></div>
     <div class="d-field"><div class="d-flabel"><span class="d-k">著作說明</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.description }}</div></div>
     <div class="d-field"><div class="d-flabel"><span class="d-k">授權範例網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.film_url }}</div></div>
     <div class="d-field"><div class="d-flabel"><span class="d-k">侵權網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.urls|join('\n') }}</div></div>

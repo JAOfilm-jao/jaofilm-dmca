@@ -14,7 +14,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 
 每週一 Telegram 收到週報後，開 `http://localhost:5002`，由上往下三塊：
 1. **要你決定**：巡查找到的候選（是盜版／不是／整站都不是）、X 表單待送、Google 拒絕、主機商補件。按「是盜版」＝你確認侵權，系統建案並依站政策寄信。
-2. **本週要貼**：依片分組的 Google／Bing 清單，三個欄位一鍵複製，貼進表單送出後按「已送出」。Google 不再自動填表。
+2. **本週要貼**：依片分組的 Google／Bing 清單（片名先從網址判斷，例如 the-boys-10；對不到歸「JAOfilm 系列」配片庫頁；已確認下線的網址不列；Bing 每組最多 10 條），三個欄位一鍵複製，貼進表單送出後按「全部已送出」。Google 不再自動填表。
 3. **成績**：每部片在 Google 前 30 名還看得到幾個盜版，目標 0。
 
 手動新增網址、處理中、完成、站政策都在頁面下方收起來的區塊。
@@ -26,7 +26,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | 建案時 | 查主機 → 站政策是「寄信」才寄主機商／CF；X 走線上表單；其餘標「待貼 Google／Bing」 |
 | 每小時 | monitor.py 掃 DMCA 回信；Google 移除信＝結案「搜尋已清除」（網頁也掉＝已下架），拒絕信＝列給你 |
 | 每 8 小時 | 需要你的新案件才傳 Telegram（`logs/.human_notified.json`） |
-| 每週一 10:00 | `weekly()`：重算站政策 → ping 已送網址 → `discover.py` 查 Google（DataForSEO、safe=off；沒設就跳過）→ WORK_MAIN 有接上就補縮圖參考庫（新輸出的檔）→ 站內巡查＋縮圖比對 → 候選＋成績＋搜尋側結案 → Telegram 摘要。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
+| 每週一 10:00 | `weekly()`：重算站政策 → ping 已送網址（每條結果記在 `url_checks` 表；filemoon 頁面永遠 200，改問 `/api/videos/<code>/details`）→ 送過 Google／Bing 滿 60 天（`REPASTE_DAYS`）網址沒全部確認下線的案件排回待貼（擋機器的 403／429 算還在）→ `discover.py` 查 Google（DataForSEO、safe=off；沒設就跳過）→ WORK_MAIN 有接上就補縮圖參考庫（新輸出的檔）→ 站內巡查＋縮圖比對 → 候選＋成績＋搜尋側結案 → Telegram 摘要。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
 
 站政策（`sites` 表）：`email`＝主機商有回應、`search_only`＝寄 30 天沒下架、`benign`＝不是盜版站。`auto=1` 每週依結果重算，介面改過的 `auto=0` 不動。
 結案：貼 Google 14 天後連續兩週查不到、送出滿 30 天 → `closed`（搜尋已清除）。巡查有錯誤時不判斷。

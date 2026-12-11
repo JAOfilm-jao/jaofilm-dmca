@@ -87,6 +87,9 @@ def init():
         conn.execute("""CREATE TABLE IF NOT EXISTS scores (
             date TEXT, film_slug TEXT, film_title TEXT, n_pirate INTEGER, n_results INTEGER, urls TEXT,
             PRIMARY KEY (date, film_slug))""")
+        # 每條已送網址最近一次檢查的結果（每週 check_all 寫入）：removed／up／unknown／check
+        conn.execute("""CREATE TABLE IF NOT EXISTS url_checks (
+            url TEXT PRIMARY KEY, verdict TEXT, code INTEGER, checked TEXT)""")
 
 def add(url, film_title, inv, extra_urls=None, batch_id=None, film_url=None):
     init()
@@ -260,3 +263,17 @@ def print_cases(rows):
         film = (r["film_title"] or "")[:18]
         url  = (r["url"] or "")[:50]
         print(f"  {r['id']:>4}  {emoji} {r['status']:<6}  {r['date_found']:10}  {film:<20}  {url}")
+
+
+def record_url_check(url, verdict, code, checked):
+    init()
+    with _conn() as conn:
+        conn.execute("INSERT OR REPLACE INTO url_checks (url, verdict, code, checked) VALUES (?,?,?,?)",
+                     (url, verdict, code, checked))
+
+
+def url_verdicts() -> dict:
+    """{url: verdict}，最近一次檢查結果"""
+    init()
+    with _conn() as conn:
+        return {r["url"]: r["verdict"] for r in conn.execute("SELECT url, verdict FROM url_checks")}
