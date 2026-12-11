@@ -3,6 +3,7 @@
 Claude 擬草案 → 與 Gemini 4 Carbon（開 Google 搜尋查證）討論兩輪 → Claude 查證後整合 → Wilson 選 B（2026-12-11）。實作狀態見最後「實作進度」。
 
 <!-- next 2m 確認 v2 u1 @工具 :: Duet 兩分鐘快速檢查 :: 在 Duet 問「用網路搜尋 JAOfilm 和 jaofilm.com，列出你找到的網址」；連官網都找不到就不用跑完整試跑（Claude 自己的搜尋預試就是這樣），把結果跟 Claude 說一聲 -->
+<!-- next 3m 確認 v2 u2 @工具 :: 在 Claude 內建瀏覽器登入 Google :: 登入送 DMCA 用的那個 Google 帳號，跟 Claude 說一聲；Claude 就能看 6 月 20 件 Google 檢舉的結果，也能代填之後的 Google 清單 -->
 
 ## 現況（資料）
 
