@@ -797,7 +797,8 @@ def weekly():
     """每週一：重算站政策 → 檢查已送網址是否下線 → 巡查 Google → Telegram 一則摘要"""
     changes = filing.relearn_policies()
     pings = check_all()
-    requeued = requeue_still_live()
+    # 12-11 暫停：網頁還在不代表 Google 沒處理（Google 只管搜尋結果），重送要看 Google／Bing 自己的回覆。等流程重做
+    requeued = {"google": [], "bing": []}
     # 縮圖參考庫：WORK_MAIN 有接上才補（只算新輸出的檔，新片自動進來）
     try:
         import fingerprint
