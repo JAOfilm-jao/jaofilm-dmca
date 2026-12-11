@@ -222,14 +222,14 @@ def site_run(films):
         if not (titled or fp_ok):
             continue
         film = match_film(f"{it['title']} {url}", films) or (_film_by_code(films, fp["code"]) if fp_ok else None)
-        note = f"縮圖對到 {fp['code']}（差 {fp['dist']} 位元）" if fp_ok else ""
+        note = f"縮圖對到 {fp['code']}（像素相關 {fp['ncc']}）" if fp_ok else ""
         fp_hits += fp_ok
         tracker.execute(
             "INSERT OR IGNORE INTO candidates (url, domain, film_slug, film_title, film_url, query, source, "
             "title, snippet, found_date, thumb, fp_code, fp_dist) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (url, it["domain"], (film or {}).get("id"), (film or {}).get("title"), (film or {}).get("url"),
              it["query"], "site", it["title"][:300], note, today, it.get("thumb"),
-             fp["code"] if fp else None, fp["dist"] if fp else None))
+             fp["code"] if fp_ok else None, fp["dist"] if fp_ok else None))
         known.add(tracker.normalize_url(url))
         new_cands += 1
     return {"site_results": len(results), "site_new_candidates": new_cands, "site_fp_hits": fp_hits,

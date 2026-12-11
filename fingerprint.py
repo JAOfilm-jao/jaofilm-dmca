@@ -24,7 +24,8 @@ import sqlite3
 ROOT = Path("/Volumes/WORK_MAIN/02_PROJECTS")
 FFMPEG = "/opt/homebrew/bin/ffmpeg"
 FPS = 4                 # 2026-12-11 實測：快剪的片縮圖跟參考格差半秒就對不上，每秒 4 格才夠
-MATCH_BITS = 8          # 參考庫約兩百萬個雜湊，8 位元以內隨機撞到的機率約千分之一；快動作畫面常對不上，比對只當輔助訊號
+MATCH_BITS = 10         # 第一關：指紋差 10 位元內入圍（單靠指紋會誤判：細節少的畫面跟什麼都像）
+VERIFY_NCC = 0.75       # 第二關：回母檔抓那一格比像素相關度。2026-12-11 實測真的 0.80 到 0.98、不是的最高 0.55
 MIN_STD = 10            # 幾乎單色的格（黑畫面、淡出）跟什麼都像，不收
 VIDEO_EXT = {".mp4", ".mov", ".m4v"}
 MIN_BYTES = 5 * 1024 * 1024
@@ -212,8 +213,34 @@ def match_hash(h):
     return int(dist[i]), rows[i]["code"], rows[i]["path"], rows[i]["t"]
 
 
+def _gray(img, n=48):
+    return np.asarray(img.convert("L").resize((n, n), Image.BILINEAR), dtype=float)
+
+
+def _ncc(a, b):
+    a = a - a.mean()
+    b = b - b.mean()
+    d = np.sqrt((a * a).sum() * (b * b).sum())
+    return float((a * b).sum() / d) if d else 0.0
+
+
+def verify(img, path, t):
+    """第二關：從母檔抓第 t 秒那格，跟縮圖比像素相關度（含幾種裁切），回傳最高值；母檔不在回 None。"""
+    if not Path(path).exists():
+        return None
+    png = subprocess.run([FFMPEG, "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1",
+                          "-f", "image2", "-vcodec", "png", "-"], capture_output=True, timeout=60).stdout
+    if not png:
+        return None
+    ref = Image.open(io.BytesIO(png))
+    w, h = ref.size
+    g = _gray(img)
+    return max(_ncc(g, _gray(ref.crop((int(w * rx), int(h * ry), int(w * (1 - rx)), int(h * (1 - ry))))))
+               for rx, ry in REF_CROPS.values())
+
+
 def match_image_url(url, timeout=15):
-    """下載縮圖（只收圖片、最多 3 MB）比對。回傳 dict 或 None。"""
+    """下載縮圖（只收圖片、最多 3 MB）比對。回傳 {code, dist, ncc, match, path, t} 或 None。"""
     try:
         if url.startswith("http"):
             r = requests.get(url, headers=UA, timeout=timeout, stream=True)
@@ -223,16 +250,25 @@ def match_image_url(url, timeout=15):
             if len(data) > 3 * 1024 * 1024:
                 return None
             img = Image.open(io.BytesIO(data))
+            img.load()
         else:
             img = Image.open(url)
-        ms = [m for m in (match_hash(h) for h in phash_variants(img)) if m]
+        ms = sorted({m for m in (match_hash(h) for h in phash_variants(img)) if m})
     except Exception:
         return None
     if not ms:
         return None
-    m = min(ms)
-    dist, code, path, t = m
-    return {"dist": dist, "code": code, "path": path, "t": t, "match": dist <= MATCH_BITS}
+    best = {"dist": ms[0][0], "code": ms[0][1], "path": ms[0][2], "t": ms[0][3], "ncc": None, "match": False}
+    for dist, code, path, t in ms:
+        if dist > MATCH_BITS:
+            break
+        try:
+            n = verify(img, path, t)
+        except Exception:
+            n = None
+        if n is not None and (best["ncc"] is None or n > best["ncc"]):
+            best = {"dist": dist, "code": code, "path": path, "t": t, "ncc": round(n, 3), "match": n >= VERIFY_NCC}
+    return best
 
 
 if __name__ == "__main__":

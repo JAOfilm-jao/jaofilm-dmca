@@ -57,7 +57,7 @@
       <div class="d-tags">
         <span class="d-dom">{{ c.domain }}</span>
         <span class="d-tag ink">{{ '站內搜尋' if c.source == 'site' else 'Google' }}</span>
-        {% if c.fp_code and c.fp_dist is not none and c.fp_dist <= 8 %}<span class="d-tag hit">縮圖對到 {{ c.fp_code }}・差 {{ c.fp_dist }}</span>{% endif %}
+        {% if c.fp_code %}<span class="d-tag hit">縮圖對到 {{ c.fp_code }}</span>{% endif %}
       </div>
       <span class="d-ttl">{{ c.title }}</span>
       <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>

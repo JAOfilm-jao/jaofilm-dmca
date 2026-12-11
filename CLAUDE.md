@@ -40,7 +40,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | `filing.py` | 建案＋站政策（`file_case`、`relearn_policies`），儀表板與巡查都走這裡 |
 | `discover.py` | 每週 Google 巡查（DataForSEO）→ 候選、成績、搜尋側結案；再跑站內巡查；`--dry-run` 只印查詢 |
 | `sitecrawl.py` | 已知盜版站站內搜尋（`SITE_SEARCH`，不用 API、不登入）；標題像 JAOfilm 的列候選 |
-| `fingerprint.py` | 縮圖 pHash：`build` 從 WORK_MAIN 各作品輸出資料夾每秒 4 格建參考庫（`fingerprints.db`，只補新檔）；站內搜尋結果的縮圖對到母檔（≤8 位元）也列候選 |
+| `fingerprint.py` | 縮圖 pHash：`build` 從 WORK_MAIN 各作品輸出資料夾每秒 4 格建參考庫（`fingerprints.db`，只補新檔）；站內搜尋結果的縮圖先比指紋（≤10 位元）、再回母檔比像素（相關度 ≥0.75）才算對到，對到就列候選 |
 | `STRATEGY.md` | 策略 v1 與實作進度 |
 | `main.py` | 舊 CLI（調查 + 生成 notice），儀表板不再用 |
 | `mailer.py` | Email 批次寄出（含 `--auto-send` 全自動模式）|
