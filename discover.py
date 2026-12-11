@@ -113,14 +113,38 @@ def is_own(url):
     return any(u.startswith(p) for p in OWN_PREFIXES)
 
 
+def pirate_sites():
+    """已知盜版站：站政策不是 benign 的，或已經有案件（沒被忽略）的站。"""
+    out = {r["domain"] for r in tracker.query("SELECT domain FROM sites WHERE policy!='benign'")}
+    out |= {r["domain"] for r in tracker.query("SELECT DISTINCT domain FROM cases WHERE status!='ignored'")}
+    return out
+
+
+def auto_file(cand_url, film, why):
+    """明顯的盜版直接成案，不問 Wilson（12-11 流程重做）：已知盜版站＋對得到是哪部片。
+    回傳 case_id；失敗留在候選給 Wilson 看。"""
+    import filing
+    try:
+        if filing.find_duplicate(cand_url):
+            return None
+        cid = filing.file_case(cand_url, film["title"], film_url=film.get("url"), film_slug=film.get("id"),
+                               source=f"自動（{why}）")
+        tracker.execute("UPDATE candidates SET status='confirmed', decided_date=?, case_id=? WHERE url=?",
+                        (date.today().isoformat(), cid, cand_url))
+        return cid
+    except Exception as e:
+        print(f"[auto_file] {cand_url}: {e}")
+        return None
+
+
 def google_run(films, plan, auth):
     """Google 那一半：候選、成績、搜尋側結案。回傳摘要（不寫 log）。"""
     today = date.today().isoformat()
     known_cases = {tracker.normalize_url(r["url"]): r for r in tracker.list_all()}
     known_cands = {tracker.normalize_url(r["url"]): r for r in tracker.query("SELECT * FROM candidates")}
     benign = {r["domain"] for r in tracker.query("SELECT domain FROM sites WHERE policy='benign'")}
-    pirate_sites = {r["domain"] for r in tracker.query("SELECT domain FROM sites WHERE policy!='benign'")}
-    pirate_sites |= {r["domain"] for r in tracker.query("SELECT DISTINCT domain FROM cases WHERE status!='ignored'")}
+    pirate_sites_ = pirate_sites()
+    auto = 0
 
     seen = set()            # 這週出現在任何結果裡的網址（正規化）
     per_film = {}           # film_slug → {n_results, pirate urls}
@@ -150,7 +174,7 @@ def google_run(films, plan, auth):
                 film = matched or f
                 if film:
                     slot = per_film.setdefault(film["id"], {"title": film["title"], "urls": set()})
-                    is_pirate = domain in pirate_sites or norm in known_cases or \
+                    is_pirate = domain in pirate_sites_ or norm in known_cases or \
                         (norm in known_cands and known_cands[norm]["status"] != "rejected")
                     if is_pirate or norm not in known_cands:
                         slot["urls"].add(url)
@@ -162,7 +186,10 @@ def google_run(films, plan, auth):
                     (url, domain, (film or {}).get("id"), (film or {}).get("title"), (film or {}).get("url"),
                      f"{q} [{lang}]", "google", it["title"][:300], it["snippet"][:500], it["rank"], today))
                 known_cands[norm] = {"status": "new"}
-                new_cands += 1
+                if matched and domain in pirate_sites_ and auto_file(url, matched, "Google 搜尋，已知盜版站，標題對到片名"):
+                    auto += 1
+                else:
+                    new_cands += 1
 
     # 成績：每部片一列（沒出現就是 0，也要記，才看得出趨勢）
     if not errors:
@@ -195,7 +222,7 @@ def google_run(films, plan, auth):
                 closed.append(c["id"])
 
     return {"queries": len(plan) * len(LOCATIONS), "errors": errors, "new_candidates": new_cands,
-            "gone": gone, "closed": closed, "cost_usd": round(cost, 4)}
+            "gone": gone, "closed": closed, "cost_usd": round(cost, 4), "auto_filed": auto}
 
 
 def _film_by_code(films, code):
@@ -211,7 +238,8 @@ def site_run(films):
     known = {tracker.normalize_url(r["url"]) for r in tracker.list_all()}
     known |= {tracker.normalize_url(r["url"]) for r in tracker.query("SELECT url FROM candidates")}
     results, errors = sitecrawl.crawl()
-    new_cands, fp_hits = 0, 0
+    new_cands, fp_hits, auto = 0, 0, 0
+    sites = pirate_sites() | set(sitecrawl.SITE_SEARCH)
     for it in results:
         url = it["url"]
         if tracker.normalize_url(url) in known or is_legitimate(url):
@@ -231,9 +259,14 @@ def site_run(films):
              it["query"], "site", it["title"][:300], note, today, it.get("thumb"),
              fp["code"] if fp_ok else None, fp["dist"] if fp_ok else None))
         known.add(tracker.normalize_url(url))
-        new_cands += 1
+        named = match_film(f"{it['title']} {url}", films)
+        why = "已知盜版站，" + ("標題對到片名" if named else "縮圖對到母檔")
+        if film and it["domain"] in sites and (named or fp_ok) and auto_file(url, film, why):
+            auto += 1
+        else:
+            new_cands += 1
     return {"site_results": len(results), "site_new_candidates": new_cands, "site_fp_hits": fp_hits,
-            "site_errors": errors}
+            "site_errors": errors, "site_auto_filed": auto}
 
 
 def run(dry_run=False):
@@ -257,6 +290,7 @@ def run(dry_run=False):
         site = {"site_errors": [f"站內巡查失敗：{type(e).__name__}: {e}"], "site_new_candidates": 0}
     summary.update(site)
     summary["new_candidates"] = summary.get("new_candidates", 0) + site.get("site_new_candidates", 0)
+    summary["auto_filed"] = summary.get("auto_filed", 0) + site.get("site_auto_filed", 0)
     (HERE / "logs").mkdir(exist_ok=True)
     with open(HERE / "logs" / "discover.log", "a") as fh:
         fh.write(json.dumps({"date": today, **summary}, ensure_ascii=False) + "\n")

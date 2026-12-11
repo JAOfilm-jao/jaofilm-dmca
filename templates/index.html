@@ -16,7 +16,9 @@
 <body>
 {# 版面（2026-12-11 照 JAO next Swiss Transit B）：頂列 → 狀態列 → 要你決定（橘）→ 本週要貼（炭黑）→ 成績（綠）→ 收起來的其他。 #}
 {% set n_todo = candidates|length + decide_cases|length %}
-{% set n_paste = google_groups|map(attribute='urls')|map('length')|sum + bing_groups|map(attribute='urls')|map('length')|sum %}
+{# 搜尋引擎那邊只有兩件事會要 Wilson：Google 專用瀏覽器沒登入、Bing 自動送失敗 #}
+{% set g_login = google_status.get('status') not in ('not_ready', 'ok') and (google_todo or overdue) %}
+{% set n_paste = (1 if g_login else 0) + bing_stuck|length %}
 
 <header class="d-top2">
   <a class="v-logo" href="/">JAO</a>
@@ -30,7 +32,7 @@
 
 <section class="d-dash" aria-label="狀態">
   {% if n_todo or n_paste %}
-  <a class="todo" href="{{ '#todo' if n_todo else '#paste' }}"><span class="d-k">要你處理</span><span class="d-txt">{% if n_todo %}{{ n_todo }} 件要決定{% endif %}{% if n_todo and n_paste %}・{% endif %}{% if n_paste %}{{ n_paste }} 條要貼{% endif %}</span></a>
+  <a class="todo" href="{{ '#todo' if n_todo else '#paste' }}"><span class="d-k">要你處理</span><span class="d-txt">{% if n_todo %}{{ n_todo }} 件要決定{% endif %}{% if n_todo and n_paste %}・{% endif %}{% if n_paste %}搜尋引擎 {{ n_paste }} 件{% endif %}</span></a>
   {% else %}
   <div class="clear"><span class="d-k">要你處理</span><span class="d-txt">沒有，都好了</span></div>
   {% endif %}
@@ -40,7 +42,7 @@
 </section>
 
 {% if not serp_ready %}
-<div class="d-alert">每週 Google 巡查還沒接上：需要 DataForSEO 帳號（每月不到 1 美元）。接上之前只跑盜版站站內搜尋；手動新增網址、寄信、貼上清單都照常可用。</div>
+<div class="d-alert">每週 Google 巡查還沒接上：需要 DataForSEO 帳號（每月不到 1 美元）。接上之前只跑盜版站站內搜尋；其他（成案、寄信、送 Google／Bing、追結果）都照常自動。</div>
 {% endif %}
 {% if last_run and last_run.errors %}
 <div class="d-alert">上次 Google 巡查有 {{ last_run.errors|length }} 個錯誤：{{ last_run.errors[0] }}</div>
@@ -49,7 +51,7 @@
 <!-- ① 要你決定 -->
 <section class="d-mod" id="todo">
   <div class="d-strip {{ 'urgent' if n_todo else 'go' }}">要你決定 <span class="n">{{ n_todo }}</span></div>
-  {% if candidates %}<p class="d-hint">按「是盜版」等於你確認侵權：系統會建案、依站政策寄信，並放進本週要貼的清單。</p>{% endif %}
+  {% if candidates %}<p class="d-hint">這些是對不上片名或不在已知盜版站的。按「是盜版」等於你確認侵權：系統會建案、寄信、送搜尋引擎。</p>{% endif %}
 
   {% for c in candidates %}
   <div class="d-item" id="cand-{{ c.id }}">
@@ -87,10 +89,6 @@
       <button class="b go" onclick="fillTwitter({{ c.id }}, this)">開 X 表單</button>
       <button class="b-link" onclick="setTwitterManual({{ c.id }})">已送出，輸入編號</button>
       {% endif %}
-      {% if 'Google 拒絕' in c.action.label %}
-      <button class="b go" onclick="rejected({{ c.id }}, 'resend')">放回清單重送</button>
-      <button class="b" onclick="rejected({{ c.id }}, 'drop')">不追了</button>
-      {% endif %}
       {% if '補件' in c.action.label %}
       <button class="b go" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
       <button class="b" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
@@ -101,28 +99,45 @@
   {% if not n_todo %}<p class="d-empty">沒有要你決定的事。</p>{% endif %}
 </section>
 
-<!-- ② 本週要貼 -->
+<!-- ② 搜尋引擎下架：工具自己送、自己追；只有登入或送不出去才要你 -->
 <section class="d-mod" id="paste">
-  <div class="d-strip {{ 'dark' if n_paste else 'go' }}">本週要貼 <span class="n">Google {{ google_groups|map(attribute='urls')|map('length')|sum }}・Bing {{ bing_groups|map(attribute='urls')|map('length')|sum }}</span></div>
-  {% if n_paste %}<p class="d-hint">表單一張可以填多組（每部片一組，用「新增群組」）。每組貼三欄：著作說明、授權範例網址、侵權網址。聯絡信箱填 jao@jaofilm.com（Google 的處理結果信會寄到那裡，系統自動讀）。送出後回來按「已送出」。Bing 同一份資料再貼一次。</p>{% endif %}
-  {% for engine, groups, form in [('google', google_groups, google_form), ('bing', bing_groups, bing_form)] %}
+  <div class="d-strip {{ 'urgent' if n_paste else 'go' }}">搜尋引擎下架 <span class="n">{{ '要你處理 ' ~ n_paste if n_paste else '自動進行中' }}</span></div>
+  <table class="d-table">
+    <thead><tr><th></th><th>待送</th><th>已送等結果</th><th>核准</th><th>放棄</th></tr></thead>
+    <tbody>
+    {% for e, name in [('google', 'Google'), ('bing', 'Bing')] %}
+    <tr><td><b>{{ name }}</b></td>
+      <td>{{ search[e].get('queued', 0) }}</td>
+      <td>{{ search[e].get('sent', 0) }}{% if e == 'google' and overdue %}（{{ overdue }} 條超過 30 天沒回）{% endif %}</td>
+      <td>{{ search[e].get('approved', 0) }}</td>
+      <td>{{ search[e].get('gave_up', 0) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="d-hint">每週一自動：Bing 程式直接填表、開案件頁看結果；Google 用專用瀏覽器送出，回信每小時自動讀、30 天沒回就去報表記錄頁查；被拒換說法重送一次，再拒就放棄。</p>
+  {% if g_login %}
+  <div class="d-alert">Google 要登入一次才能自動送、自動查結果：按下面的按鈕會開一個專用的 Chrome，登入送 DMCA 用的 Google 帳號，登入完把那個視窗關掉就好。
+    <button class="b go" onclick="googleLogin(this)">開 Google 登入視窗</button></div>
+  {% endif %}
+  {% for engine, groups, form, label in [('google', google_todo, google_form, 'Google 代填清單（自動送接上之前，Claude 或你照這份填）'), ('bing', bing_stuck, bing_form, 'Bing 自動送失敗的')] %}
   {% if groups %}
-  <div class="d-eng">
-    <b>{{ 'Google' if engine == 'google' else 'Bing' }}</b>
-    <a class="b ink" href="{{ form }}" target="_blank" rel="noopener noreferrer">開表單</a>
-    <button class="b go" onclick="pasted('{{ engine }}', {{ groups|map(attribute='ids')|sum(start=[])|tojson }}, this)">全部已送出</button>
-  </div>
-  {% for g in groups %}
-  <div class="d-group">
-    <div class="d-ghead"><b>{{ g.title }}</b><span class="d-tag">{{ g.urls|length }} 條</span></div>
-    <div class="d-field"><div class="d-flabel"><span class="d-k">著作說明</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.description }}</div></div>
-    <div class="d-field"><div class="d-flabel"><span class="d-k">授權範例網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.film_url }}</div></div>
-    <div class="d-field"><div class="d-flabel"><span class="d-k">侵權網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.urls|join('\n') }}</div></div>
-  </div>
-  {% endfor %}
+  <details class="d-fold">
+    <summary>{{ label }}・{{ groups|map(attribute='urls')|map('length')|sum }} 條</summary>
+    <div class="d-eng">
+      <a class="b ink" href="{{ form }}" target="_blank" rel="noopener noreferrer">開表單</a>
+      <button class="b go" onclick="pasted({{ groups|map(attribute='ids')|sum(start=[])|tojson }}, this)">全部已送出</button>
+    </div>
+    {% for g in groups %}
+    <div class="d-group">
+      <div class="d-ghead"><b>{{ g.title }}</b><span class="d-tag">{{ g.urls|length }} 條</span></div>
+      <div class="d-field"><div class="d-flabel"><span class="d-k">著作說明</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.description }}</div></div>
+      <div class="d-field"><div class="d-flabel"><span class="d-k">授權範例網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.film_url }}</div></div>
+      <div class="d-field"><div class="d-flabel"><span class="d-k">侵權網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.urls|join('\n') }}</div></div>
+    </div>
+    {% endfor %}
+  </details>
   {% endif %}
   {% endfor %}
-  {% if not n_paste %}<p class="d-empty">這週沒有要貼的。</p>{% endif %}
 </section>
 
 <!-- ③ 成績 -->
@@ -238,11 +253,14 @@ async function decide(id, decision) {
   try { await post(`/candidate/${id}`, { decision, film_slug: slug }); document.getElementById("cand-" + id).remove(); toast(decision === "confirm" ? "已建案" : "已略過"); }
   catch (e) { alert(e.message); }
 }
-async function pasted(engine, ids, btn) {
+async function pasted(ids, btn) {
   btn.disabled = true;
-  try { await post("/pasted", { engine, ids }); location.reload(); } catch (e) { alert(e.message); btn.disabled = false; }
+  try { await post("/pasted", { ids }); location.reload(); } catch (e) { alert(e.message); btn.disabled = false; }
 }
-async function rejected(id, choice) { try { await post(`/google-rejected/${id}`, { choice }); location.reload(); } catch (e) { alert(e.message); } }
+async function googleLogin(btn) {
+  btn.disabled = true;
+  try { await post("/google-login", {}); toast("已開專用 Chrome，登入完關掉視窗"); } catch (e) { alert(e.message); btn.disabled = false; }
+}
 async function setPolicy(domain, policy) { try { await post("/site-policy", { domain, policy }); toast("已更新"); } catch (e) { alert(e.message); } }
 async function setStatus(id, status) {
   const fd = new FormData(); fd.append("status", status);

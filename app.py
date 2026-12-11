@@ -22,6 +22,7 @@ import mailer
 from investigate import investigate
 import filing
 import discover
+import search_removal as sr
 import sitecrawl
 from config import LEGITIMATE_SOURCES
 
@@ -61,13 +62,8 @@ def next_action(case):
         return {"type": "auto", "label": f"X 已收件，等審查（第 {days} 天）", "color": "yellow"}
     if "補件" in notes or "missing" in notes.lower():
         return {"type": "human", "label": "主機商要求補件", "color": "red"}
-    if state == "rejected":
-        return {"type": "human", "label": "Google 拒絕，要不要申訴", "color": "orange"}
-    if state == "to_paste" or not case.get("google_pasted"):
-        return {"type": "paste", "label": "在本週 Google 清單", "color": "yellow"}
-    if state == "gone":
-        return {"type": "auto", "label": "搜尋已看不到，滿 30 天自動結案", "color": "yellow"}
-    return {"type": "auto", "label": f"已送 Google，等搜尋結果消失（第 {days} 天）", "color": "yellow"}
+    label = sr.case_label(case["id"])
+    return {"type": "auto", "label": label or f"已送出（第 {days} 天）", "color": "yellow"}
 
 
 def enrich_cases(rows):
@@ -180,59 +176,6 @@ def _films_by(key):
         return {}
 
 
-BING_MAX_URLS = 10   # Bing 一張表單最多 10 條網址，而且一張只能一部作品
-
-
-def paste_groups(cases, engine):
-    """本週要貼的清單：一部片一組（表單每組要「著作說明＋授權範例網址＋侵權網址」）。
-    哪部片先看網址本身（盜版站網址常寫 the-boys-10、jaofilm-02），對不到才用案件記的片，
-    再對不到就歸「JAOfilm 系列」配片庫頁。已確認下線的網址不放。"""
-    col = "google_pasted" if engine == "google" else "bing_pasted"
-    by_slug, by_title = _films_by("id"), _films_by("title")
-    films = discover.load_films()
-    gone = {u for u, v in tracker.url_verdicts().items() if v == "removed"}
-    groups = {}
-    for c in cases:
-        if c["status"] not in ("submitted", "closed") or not c.get("search_state") or c.get(col):
-            continue
-        if filing.is_x(c.get("platform")):
-            continue
-        case_film = by_slug.get(c.get("film_slug")) or by_title.get(c.get("film_title"))
-        for u in tracker.get_all_urls(c):
-            u = u.strip().rstrip(".,;)>]\"'")
-            if not u.startswith("http") or filing.is_legitimate(u) or u in gone:
-                continue
-            film = discover.match_film(u.replace("_", " ").replace("-", " "), films) or case_film
-            if film:
-                key, title, url = film["url"], film["title"], film["url"]
-            elif c.get("film_url"):
-                key, title, url = c["film_url"], c.get("film_title"), c["film_url"]
-            else:
-                key, title, url = CATALOG_URL, "JAOfilm series (multiple episodes)", CATALOG_URL
-            g = groups.setdefault(key, {"title": title, "film_url": url, "ids": [], "urls": []})
-            if c["id"] not in g["ids"]:
-                g["ids"].append(c["id"])
-            if u not in g["urls"]:
-                g["urls"].append(u)
-    out = []
-    for g in groups.values():
-        if g["film_url"] == CATALOG_URL:
-            g["description"] = (f"Original adult films produced and owned by JAOfilm (catalog: {CATALOG_URL}). "
-                                "The listed pages host unauthorized copies of these films.")
-        else:
-            g["description"] = (f'Original adult film "{g["title"]}" produced and exclusively owned by JAOfilm, '
-                                f'available officially at {g["film_url"]}. '
-                                "The listed pages host or link to unauthorized copies of this film.")
-        size = BING_MAX_URLS if engine == "bing" else len(g["urls"]) or 1
-        chunks = [g["urls"][i:i + size] for i in range(0, len(g["urls"]), size)]
-        for i, chunk in enumerate(chunks):
-            part = dict(g, urls=chunk)
-            if len(chunks) > 1:
-                part["title"] = f'{g["title"]}（{i + 1}/{len(chunks)}）'
-            out.append(part)
-    return sorted(out, key=lambda g: -len(g["urls"]))
-
-
 def score_rows():
     rows = tracker.query("SELECT date, film_slug, film_title, n_pirate FROM scores ORDER BY date")
     if not rows:
@@ -243,6 +186,19 @@ def score_rows():
     old = {r["film_slug"]: r["n_pirate"] for r in rows if r["date"] == prev} if prev else {}
     out = [{"title": r["film_title"], "n": r["n_pirate"], "prev": old.get(slug)} for slug, r in cur.items()]
     return sorted(out, key=lambda x: (-x["n"], x["title"])), latest
+
+
+_OK_ORIGINS = {"http://127.0.0.1:5002", "http://localhost:5002"}
+
+
+@app.before_request
+def _same_origin_only():
+    """別的網頁不能偷偷對儀表板發 POST（例如替你確認成案、把網址標成已送）。
+    瀏覽器跨站 POST 一定帶 Origin；本機程式（curl）不帶 Origin 的照常可用。"""
+    if request.method == "POST":
+        origin = request.headers.get("Origin")
+        if origin and origin not in _OK_ORIGINS:
+            return jsonify({"error": "不接受別的網站送來的請求"}), 403
 
 
 @app.context_processor
@@ -276,7 +232,10 @@ def index():
 
     return render_template("index.html",
         candidates=candidates, decide_cases=decide_cases,
-        google_groups=paste_groups(flat, "google"), bing_groups=paste_groups(flat, "bing"),
+        search=sr.summary(), google_todo=sr.groups("google"),
+        bing_stuck=[g for g in sr.groups("bing") if any(r["last_error"] for r in sr.rows("bing", ("queued",))
+                                                         if r["id"] in g["ids"])],
+        overdue=len(sr.google_overdue()), google_status=_google_status(),
         google_form=GOOGLE_FORM, bing_form=BING_FORM,
         scores=scores, score_date=score_date, totals=totals, last_run=last_run,
         in_progress=in_progress, done=done,
@@ -327,19 +286,31 @@ def decide_candidate(cand_id):
 
 @app.route("/pasted", methods=["POST"])
 def mark_pasted():
-    """你在 Google／Bing 表單送出後按「已送出」：這批案件記上日期"""
+    """代填清單送出後按「已送出」：這些網址（filings id）記成已送，之後由回信／案件頁追結果"""
     data = request.get_json(force=True)
-    engine = data.get("engine")
     ids = [int(i) for i in data.get("ids") or []]
-    if engine not in ("google", "bing") or not ids:
+    if not ids:
         return jsonify({"error": "參數不對"}), 400
-    today = date.today().isoformat()
-    for cid in ids:
-        if engine == "google":
-            tracker.set_fields(cid, google_pasted=today, search_state="pasted")
-        else:
-            tracker.set_fields(cid, bing_pasted=today)
+    sr.mark_sent(ids, (data.get("ticket") or "").strip() or None)
     return jsonify({"ok": True, "count": len(ids)})
+
+
+GOOGLE_STATUS = Path(__file__).parent / "logs" / "google_status.json"
+
+
+def _google_status():
+    try:
+        return json.loads(GOOGLE_STATUS.read_text())
+    except Exception:
+        return {}
+
+
+@app.route("/google-login", methods=["POST"])
+def google_login():
+    """開專用 Chrome 到 Google 登入頁（固定指令、不吃參數）。登入完關掉視窗即可。"""
+    subprocess.Popen(["open", "-na", "Google Chrome", "--args", f"--user-data-dir={sr.PROFILE}",
+                      "--no-first-run", "https://accounts.google.com/"])
+    return jsonify({"ok": True})
 
 
 @app.route("/site-policy", methods=["POST"])
@@ -349,19 +320,6 @@ def site_policy_route():
     if not domain or policy not in ("email", "search_only", "benign"):
         return jsonify({"error": "參數不對"}), 400
     filing.set_site_policy(domain, policy, f"你手動設定 {date.today().isoformat()}", auto=0)
-    return jsonify({"ok": True})
-
-
-@app.route("/google-rejected/<int:case_id>", methods=["POST"])
-def google_rejected(case_id):
-    """Google 拒絕後你的決定：resend＝放回下週清單、drop＝不追了（忽略）"""
-    choice = request.get_json(force=True).get("choice")
-    if choice == "resend":
-        tracker.set_fields(case_id, search_state="to_paste", google_pasted=None)
-    elif choice == "drop":
-        tracker.update(case_id, "ignored")
-    else:
-        return jsonify({"error": "choice 不對"}), 400
     return jsonify({"ok": True})
 
 
@@ -517,6 +475,8 @@ def reopen_case(case_id):
         con.execute("UPDATE cases SET search_state='to_paste', google_pasted=NULL, bing_pasted=NULL "
                     "WHERE id=? AND lower(coalesce(platform,'')) NOT IN ('twitter/x','twitter','x')", (case_id,))
         con.commit(); con.close()
+        sr.init()
+        tracker.execute("UPDATE filings SET state='queued', attempts=0, last_error=NULL WHERE case_id=?", (case_id,))
     except Exception as e:
         print(f"[reopen] DB 清除失敗: {e}")
     return jsonify({"ok": True, "new_status": "submitted"})
@@ -700,33 +660,6 @@ def check_all():
     return {"results": results, "confirmed": confirmed, "up": up, "need_check": need_check}
 
 
-REPASTE_DAYS = 60   # Google／Bing 通常幾週內處理完；滿 60 天網址還在就再送一次
-
-
-def requeue_still_live(today=None):
-    """送過 Google／Bing 滿 REPASTE_DAYS 天、網址還沒全部確認下線的案件，排回本週待貼。
-    擋機器的站（403／429）算「還在」：重送一條已下線的網址沒有壞處，漏掉一條還在的才有。"""
-    today = today or date.today()
-    verdicts = tracker.url_verdicts()
-    out = {"google": [], "bing": []}
-    for r in tracker.list_all():
-        c = dict(r)
-        if c["status"] != "submitted" or not c.get("search_state") or filing.is_x(c.get("platform")):
-            continue
-        urls = [u for u in tracker.get_all_urls(c) if u.startswith("http") and not filing.is_legitimate(u)]
-        if not urls or all(verdicts.get(u) == "removed" for u in urls):
-            continue
-        for engine, col in (("google", "google_pasted"), ("bing", "bing_pasted")):
-            sent = c.get(col)
-            if sent and (today - date.fromisoformat(sent)).days >= REPASTE_DAYS:
-                fields = {col: None}
-                if engine == "google":
-                    fields["search_state"] = "to_paste"
-                tracker.set_fields(c["id"], **fields)
-                out[engine].append(c["id"])
-    return out
-
-
 @app.route("/api/cases")
 def api_cases():
     rows  = tracker.list_all()
@@ -794,12 +727,11 @@ def check_human_actions():
 # ── 啟動 ──────────────────────────────────────────────────────────────────────
 
 def weekly():
-    """每週一：重算站政策 → 檢查已送網址是否下線 → 巡查 Google → Telegram 一則摘要"""
+    """每週一，全自動（12-11 流程重做）：
+    找（巡站＋縮圖，明顯的直接成案）→ 查已送網址 → 追結果（Bing 案件頁；Google 回信由每小時 monitor 讀）
+    → 被拒換說法重送一次 → 送 Bing（程式填）→ 送 Google（專用瀏覽器，要登入）→ Telegram 只講結果。"""
+    before = sr.summary()
     changes = filing.relearn_policies()
-    pings = check_all()
-    # 12-11 暫停：網頁還在不代表 Google 沒處理（Google 只管搜尋結果），重送要看 Google／Bing 自己的回覆。等流程重做
-    requeued = {"google": [], "bing": []}
-    # 縮圖參考庫：WORK_MAIN 有接上才補（只算新輸出的檔，新片自動進來）
     try:
         import fingerprint
         if fingerprint.ROOT.exists():
@@ -807,35 +739,70 @@ def weekly():
     except Exception as e:
         print(f"[weekly] fingerprint build: {e}")
     try:
-        # 還沒接 DataForSEO：不跑巡查、不當錯誤通知（儀表板上方有提示）
-        r = discover.run()   # 沒設 DataForSEO 時只跑站內巡查
+        r = discover.run()
     except SystemExit as e:
         r = {"errors": [str(e)], "new_candidates": 0, "closed": []}
     except Exception as e:
         r = {"errors": [f"{type(e).__name__}: {e}"], "new_candidates": 0, "closed": []}
-    flat = [dict(x) for x in tracker.list_all()]
-    n_paste = sum(len(g["urls"]) for e in ("google", "bing") for g in paste_groups(flat, e))
+    pings = check_all()
+
+    errs = []
+    def step(name, fn, default):
+        try:
+            return fn()
+        except Exception as e:
+            errs.append(f"{name}：{type(e).__name__}: {e}"[:200])
+            return default
+    step("Bing 查狀態", sr.bing_check, {})
+    resent, gave_up = step("被拒處理", sr.handle_rejections, (0, 0))
+    step("排入待送", sr.sync_queue, 0)
+    bing = step("Bing 送出", sr.bing_submit, {"sent": 0, "failed": 0, "errors": []})
+    google = step("Google 送出", sr.google_submit, {"status": "error", "sent": 0})
+    overdue = len(sr.google_overdue())
+    GOOGLE_STATUS.parent.mkdir(exist_ok=True)
+    GOOGLE_STATUS.write_text(json.dumps({"date": date.today().isoformat(), **google}, ensure_ascii=False))
+    after = sr.summary()
+
+    def delta(e, st):
+        return after[e].get(st, 0) - before[e].get(st, 0)
     parts = []
+    if r.get("auto_filed"):
+        parts.append(f"自動成案 {r['auto_filed']} 件")
     if r.get("new_candidates"):
-        parts.append(f"{r['new_candidates']} 個新候選待確認")
-    if n_paste:
-        parts.append(f"{n_paste} 條網址待貼 Google／Bing")
-    n_re = len(set(requeued["google"]) | set(requeued["bing"]))
-    if n_re:
-        parts.append(f"{n_re} 件送過 {REPASTE_DAYS} 天網址還在，已排回待貼")
+        parts.append(f"{r['new_candidates']} 個對不上的候選要你看")
+    if bing.get("sent"):
+        parts.append(f"Bing 送出 {bing['sent']} 張")
+    if google.get("sent"):
+        parts.append(f"Google 送出 {google['sent']} 張")
+    for e, name in (("google", "Google"), ("bing", "Bing")):
+        if delta(e, "approved") > 0:
+            parts.append(f"{name} 核准 {delta(e, 'approved')} 條")
+    if resent:
+        parts.append(f"被拒 {resent} 條已換說法重送")
+    if gave_up:
+        parts.append(f"{gave_up} 條被拒兩次，放棄")
     if pings.get("confirmed"):
         parts.append(f"{pings['confirmed']} 件確認下架")
-    if r.get("closed"):
-        parts.append(f"{len(r['closed'])} 件搜尋已清除結案")
     if changes:
         parts.append("站政策變動：" + "、".join(f"{d}→{n}" for d, o, n, w in changes))
+    need = []                       # 只有這些要 Wilson 動手
+    if google.get("status") == "not_ready":
+        need.append(f"Google 已登入，自動填表還沒接上：待送 {google.get('pending', 0)} 組、逾期 {overdue} 條，跟 Claude 說「代填 Google」")
+    if google.get("status") in ("login_needed", "browser_busy"):
+        need.append(f"Google 待送 {google.get('pending', 0)} 組、{overdue} 條超過 30 天沒回：要在專用瀏覽器登入 Google 一次（儀表板有按鈕）")
+    if bing.get("failed"):
+        need.append(f"Bing {bing['failed']} 張送不出去（{bing['errors'][0][:80]}）")
     if r.get("errors"):
-        parts.append(f"Google 巡查有 {len(r['errors'])} 個錯誤（看 logs/discover.log）")
+        need.append(f"Google 巡查 {len(r['errors'])} 個錯誤（logs/discover.log）")
     if r.get("site_errors") and len(r["site_errors"]) >= 2 * len(sitecrawl.SITE_SEARCH):
-        parts.append("站內巡查全部失敗（看 logs/discover.log）")
-    if parts:
-        _notify("JAOfilm DMCA 週報", "；".join(parts) + "。開 localhost:5002", phone="warn" if r.get("errors") else "info")
-    print(f"[weekly] {parts}")
+        need.append("站內巡查全部失敗（logs/discover.log）")
+    need += errs
+    if parts or need:
+        msg = "；".join(parts) or "這週沒有新進度"
+        if need:
+            msg += "。\n要你處理：" + "；".join(need)
+        _notify("JAOfilm DMCA 週報", msg + "。localhost:5002", phone="warn" if need else "info")
+    print(f"[weekly] {parts} need={need}")
 
 
 if __name__ == "__main__":

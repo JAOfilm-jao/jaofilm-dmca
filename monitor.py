@@ -296,9 +296,15 @@ def scan_once(service, dry_run=False) -> dict:
     print(f"\n🔍  掃描 DMCA 信件... ({datetime.now().strftime('%H:%M:%S')})")
 
     # 掃所有 DMCA 相關信件（jao@ 和 info@ 都在同一個帳號，不限 to:）
-    query = "(DMCA OR from:removals@google.com OR from:legal-support@x.com OR from:legal-support@twitter.com) newer_than:60d -from:me"
-    result = service.users().messages().list(userId="me", q=query, maxResults=50).execute()
-    messages = result.get("messages", [])
+    # 不限天數、翻完所有頁（12-11：舊版只看 60 天、50 封，晚到或舊的回信永遠讀不到）；已處理過的靠 is_processed 跳過
+    query = "(DMCA OR from:removals@google.com OR from:legal-support@x.com OR from:legal-support@twitter.com) -from:me"
+    messages, token = [], None
+    while True:
+        result = service.users().messages().list(userId="me", q=query, maxResults=200, pageToken=token).execute()
+        messages += result.get("messages", [])
+        token = result.get("nextPageToken")
+        if not token:
+            break
 
     if not messages:
         print("  ✅  沒有新的 DMCA 回信")
@@ -353,37 +359,24 @@ def scan_once(service, dry_run=False) -> dict:
             stats["processed"] += 1
             continue
 
-        # ── Google 處理結果（策略 v1）：每週貼的一張單會含多個案件，逐網址對回案件 ──
+        # ── Google 處理結果（12-11 流程重做）：信裡逐條網址對回 filings ──────────
+        #   核准＝從搜尋結果拿掉；網頁本身還在就繼續走主機商那條線，案件不結案
         if kind in ("google_removed", "google_rejected"):
-            raw_urls = [u.rstrip('.,;)\n>') for u in re.findall(r'https?://\S+', body)
-                        if "google.com" not in u.lower() and "lumendatabase" not in u.lower()]
-            norms = {tracker.normalize_url(u) for u in raw_urls}
-            hits = [r for r in tracker.list_all()
-                    if r["status"] == "submitted" and tracker.normalize_url(r["url"]) in norms]
-            today_s = datetime.now().strftime('%Y-%m-%d')
+            import search_removal as sr
+            approved, rejected = sr.parse_google_reply(body)
             rid_m = re.search(r'\[(\d+-\d+)\]', subject)
-            for r in hits:
-                if dry_run:
-                    continue
-                if rid_m and not r["google_report_id"]:
-                    tracker.set_google_report_id(r["id"], rid_m.group(1))
-                if kind == "google_removed":
-                    down = verify_url_down(r["url"])
-                    tracker.update(r["id"], "removed" if down else "closed",
-                                   (r["notes"] or "") + f" | Google 確認已從搜尋移除 {today_s}"
-                                   + ("，網頁也已下線" if down else "，網頁仍在（搜尋已清除）"))
-                    tracker.set_fields(r["id"], search_state="gone")
-                else:
-                    tracker.set_fields(r["id"], search_state="rejected")
-                    tracker.update(r["id"], r["status"], (r["notes"] or "") + f" | Google 拒絕 {today_s}")
-            print(f"      Google {'移除' if kind == 'google_removed' else '拒絕'}：信中 {len(norms)} 個網址，對到 {len(hits)} 件")
-            if hits or kind == "google_rejected":
+            note = f"Google {datetime.now().strftime('%Y-%m-%d')} 回信" + (f"（{rid_m.group(1)}）" if rid_m else "")
+            n_ok = n_no = 0
+            if not dry_run:
+                n_ok = sr.set_result("google", approved, "approved", note + "：核准")
+                n_no = sr.set_result("google", rejected, "rejected", note + "：拒絕")
+            print(f"      Google 回信：核准 {len(approved)} 條（對到 {n_ok}）、拒絕 {len(rejected)} 條（對到 {n_no}）")
+            if n_ok or n_no:
                 mark_processed(msg_id)
                 stats["processed"] += 1
-                if kind == "google_removed":
-                    stats["removed"] += len(hits)
+                stats["removed"] += n_ok
                 continue
-            # 對不到 v1 案件（舊案用舊邏輯）→ 往下走
+            # 對不到 filings（更早的舊案）→ 往下走舊邏輯
 
         # ── Google 搜尋移除確認：驗證每個 URL（舊案件相容） ─────────────────
         if kind == "google_removed":
