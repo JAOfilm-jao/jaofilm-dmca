@@ -45,6 +45,7 @@ SMTP_PORT = int(os.environ.get("JAO_SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("JAO_SMTP_USER", "postmaster@mg.jaofilm.com")
 SMTP_PASS = os.environ.get("JAO_SMTP_PASS", "")
 FROM_ADDR = CONTACT_EMAIL   # info@jaofilm.com
+COPY_TO   = "jao@jaofilm.com"   # 12-12：信走 Mailgun，不經 Gmail，寄件備份看不到；每封密件副本給自己留底
 
 # ── 哪些 notice 類型可以用 email 寄 ───────────────────────────────────────────
 
@@ -212,7 +213,7 @@ def send_email(notice, dry_run=False):
             server.ehlo()
             server.starttls()
             server.login(SMTP_USER, SMTP_PASS)
-            server.sendmail(FROM_ADDR, notice["to"], msg.as_string())
+            server.sendmail(FROM_ADDR, [notice["to"], COPY_TO], msg.as_string())   # Bcc：不寫進信頭
         print(f"  ✅ 已寄出 → {notice['to']}")
         mark_sent(notice["path"])
         return True
