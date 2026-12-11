@@ -3,7 +3,6 @@
 Claude 擬草案 → 與 Gemini 4 Carbon（開 Google 搜尋查證）討論兩輪 → Claude 查證後整合 → Wilson 選 B（2026-12-11）。實作狀態見最後「實作進度」。
 
 <!-- next 2m 確認 v2 u1 @工具 :: Duet 兩分鐘快速檢查 :: 在 Duet 問「用網路搜尋 JAOfilm 和 jaofilm.com，列出你找到的網址」；連官網都找不到就不用跑完整試跑（Claude 自己的搜尋預試就是這樣），把結果跟 Claude 說一聲 -->
-<!-- next 3m 確認 v2 u2 @工具 :: DMCA 專用 Chrome 登入 Google :: 儀表板 localhost:5002「搜尋引擎下架」按「開 Google 登入視窗」，登入送 DMCA 用的 Google 帳號後關掉視窗，跟 Claude 說一聲（Claude 接著寫 Google 自動填表與查 6 月那 20 件） -->
 
 ## 現況（資料）
 
@@ -171,3 +170,8 @@ Claude 反駁、Gemini 同意修正的：
 
 測過（資料庫副本，寄信與真正送出都擋掉）：搬資料（Google 58 條、Bing 58 條都對上已送）、Bing 自動填表 4 張欄位核對通過（沒按送出）、Bing 17 張案件頁都讀到 Pending、Google 回信解析、被拒兩輪、完整 weekly 跑完無錯誤、儀表板畫面。
 還沒做：Google 自動填表與自動查報表記錄頁，要 Wilson 登入專用瀏覽器後才看得到表單結構。Bing 第一次真正自動送出，會在下次有新網址時發生（今天的 58 條都已送過）。
+
+### 12-11 晚：Google 登入後查到的事
+- 報表記錄頁有 25 張（6/3 到 6/5），系統 58 條 Google 網址裡 48 條已處理：31 條核准移除、17 條 Google 本來就沒收錄。被拒的 5 張都是重複檢舉（同網址別張已核准）。Google 只寄了 1 封結果信，其餘只在報表記錄頁看得到，所以改成每週讀記錄頁。
+- 另外 10 條（gayforit 5、4gay、2bgay、boyfriendtv、pornone、ssm.fun）6 月舊填表工具填錯網址（例如 5 個 gayforit 頁都填成同一個網址；ssm.fun 有一字被改成繁體），從沒真的檢舉過，已排回待送。
+- Google 自動填表已寫好並試填通過（沒送出）。

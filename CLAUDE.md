@@ -28,7 +28,8 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | 每週一 10:00 | `weekly()`：重算站政策 → 縮圖參考庫 → `discover.run()`（站內巡查＋縮圖；已知盜版站且對得到片名或縮圖的**直接成案** `discover.auto_file`，其餘列候選）→ `check_all()` 查網頁在不在（結果寫 `url_checks`；filemoon 問 API）→ `sr.bing_check()` 開 Bing 案件頁看狀態 → `sr.handle_rejections()`（被拒第一次換說法重送，第二次 gave_up）→ `sr.sync_queue()` → `sr.bing_submit()`（Playwright 填表，每張間隔 35 秒，失敗重試 3 次，欄位核對不過就停）→ `sr.google_submit()`（專用 Chrome；沒登入回 login_needed）→ Telegram：結果＋「要你處理」。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
 
 `filings` 表（`search_removal.py`）：每條網址 × 每個搜尋引擎一筆，state＝queued／sent／approved／rejected／gave_up／gone，ticket＝Google 檢舉編號或 Bing 案件編號。**網頁還在不在不拿來判斷搜尋引擎有沒有處理**（12-11 教訓）。Google 送出 30 天沒回＝逾期。
-Google 專用瀏覽器：`~/.jaofilm-dmca-chrome`（跟 X 共用），儀表板「開 Google 登入視窗」用一般 Chrome 開這個設定檔讓 Wilson 登入；自動化用 `launch_persistent_context(channel="chrome")` 讀同一份登入。Google 表單與報表記錄頁的自動填／自動查要登入後才能看結構，**還沒寫**（`google_submit` 回 not_ready）。
+Google 專用瀏覽器：`~/.jaofilm-dmca-chrome` 的 Default 設定檔（跟 X 共用），jao@jaofilm.com 已登入（12-11）。`GoogleBrowser` 用真的 Chrome 開（`--remote-debugging-port=9223`，無畫面）再用 CDP 接上；Playwright 自己開的讀不到登入。登入視窗開著就直接接那個視窗。儀表板「開 Google 登入視窗」也開 9223。
+`google_submit()` 每週：先讀報表記錄頁（`google_reports`，背後資料 `legalremovalsintake-pa .../v1/inquiries/<報表ID>`：每條網址第 4 欄 1＝核准、2＝拒絕，第 5 欄 1＝未編入索引）逐條寫回；報表編號對得上、報表裡卻沒有該網址＝當初填錯，排回重送。再填表（`_google_fill`，欄位靠 aria-label，填完核對，提交鈕 `data-test-id=submit-button`），遇 reCAPTCHA 回 captcha 不碰。名字用 `GOOGLE_NAME`（Google 規定姓氏必填、簽名＝「名字 姓氏」）。
 儀表板所有 POST 只接受本站 Origin（`_same_origin_only`）。
 
 站政策（`sites` 表）：`email`＝主機商有回應、`search_only`＝寄 30 天沒下架、`benign`＝不是盜版站。`auto=1` 每週依結果重算，介面改過的 `auto=0` 不動。

@@ -17,8 +17,9 @@
 {# 版面（2026-12-11 照 JAO next Swiss Transit B）：頂列 → 狀態列 → 要你決定（橘）→ 本週要貼（炭黑）→ 成績（綠）→ 收起來的其他。 #}
 {% set n_todo = candidates|length + decide_cases|length %}
 {# 搜尋引擎那邊只有兩件事會要 Wilson：Google 專用瀏覽器沒登入、Bing 自動送失敗 #}
-{% set g_login = google_status.get('status') not in ('not_ready', 'ok') and (google_todo or overdue) %}
-{% set n_paste = (1 if g_login else 0) + bing_stuck|length %}
+{% set g_login = google_status.get('status') == 'login_needed' %}
+{% set g_stuck = google_todo if google_status.get('status') in ('captcha', 'error', 'browser_busy') else [] %}
+{% set n_paste = (1 if g_login else 0) + (1 if g_stuck else 0) + bing_stuck|length %}
 
 <header class="d-top2">
   <a class="v-logo" href="/">JAO</a>
@@ -114,12 +115,12 @@
     {% endfor %}
     </tbody>
   </table>
-  <p class="d-hint">每週一自動：Bing 程式直接填表、開案件頁看結果；Google 用專用瀏覽器送出，回信每小時自動讀、30 天沒回就去報表記錄頁查；被拒換說法重送一次，再拒就放棄。</p>
+  <p class="d-hint">每週一自動：Bing 程式直接填表、開案件頁看結果；Google 用專用瀏覽器送出，每週讀 Google 報表記錄頁逐條更新結果（回信也會讀）；被拒換說法重送一次，再拒就放棄。</p>
   {% if g_login %}
   <div class="d-alert">Google 要登入一次才能自動送、自動查結果：按下面的按鈕會開一個專用的 Chrome，登入送 DMCA 用的 Google 帳號，登入完把那個視窗關掉就好。
     <button class="b go" onclick="googleLogin(this)">開 Google 登入視窗</button></div>
   {% endif %}
-  {% for engine, groups, form, label in [('google', google_todo, google_form, 'Google 代填清單（自動送接上之前，Claude 或你照這份填）'), ('bing', bing_stuck, bing_form, 'Bing 自動送失敗的')] %}
+  {% for engine, groups, form, label in [('google', g_stuck, google_form, 'Google 自動送失敗的（Claude 或你照這份填）'), ('bing', bing_stuck, bing_form, 'Bing 自動送失敗的')] %}
   {% if groups %}
   <details class="d-fold">
     <summary>{{ label }}・{{ groups|map(attribute='urls')|map('length')|sum }} 條</summary>

@@ -351,42 +351,297 @@ def bing_check(log=print):
 # ── Google：要登入，用專用瀏覽器 ──────────────────────────────────────────────
 
 PROFILE = Path.home() / ".jaofilm-dmca-chrome"
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+GOOGLE_PORT = 9223          # X 的填表用 9222；Google 用 9223，不互相關
+GOOGLE_DASH = "https://reportcontent.google.com/dashboard?product=1"
+GOOGLE_DETAIL = "https://reportcontent.google.com/details/{}?product=1"
 
 
-def _google_context(p):
-    return p.chromium.launch_persistent_context(
-        str(PROFILE), channel="chrome", headless=True,
-        ignore_default_args=["--enable-automation"])
+class GoogleBrowser:
+    """專用 Chrome（~/.jaofilm-dmca-chrome 的 Default 設定檔）。
+    用真的 Chrome 開（不是 Playwright 自帶的），登入資料才解得開（12-11 試過：Playwright 開的讀不到登入）。
+    Wilson 的登入視窗正開著就直接接上它；沒開就在背景開一個無畫面的，用完關掉。"""
+
+    def __enter__(self):
+        import subprocess, urllib.request
+        from playwright.sync_api import sync_playwright
+        self.proc = None
+        def up():
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{GOOGLE_PORT}/json/version", timeout=2)
+                return True
+            except Exception:
+                return False
+        if not up():
+            self.proc = subprocess.Popen(
+                [CHROME, f"--remote-debugging-port={GOOGLE_PORT}", f"--user-data-dir={PROFILE}",
+                 "--profile-directory=Default", "--headless=new", "--no-first-run", "about:blank"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(30):
+                if up():
+                    break
+                time.sleep(1)
+            else:
+                self.proc.kill()
+                raise RuntimeError("專用 Chrome 開不起來（可能別的 Chrome 正用同一個設定檔）")
+        self.pw = sync_playwright().start()
+        self.browser = self.pw.chromium.connect_over_cdp(f"http://127.0.0.1:{GOOGLE_PORT}")
+        self.ctx = self.browser.contexts[0]
+        return self
+
+    def page(self):
+        return self.ctx.new_page()
+
+    def __exit__(self, *a):
+        try:
+            self.browser.close()
+        finally:
+            self.pw.stop()
+            if self.proc:
+                self.proc.terminate()
+                try:
+                    self.proc.wait(10)
+                except Exception:
+                    self.proc.kill()
+
+
+def _is_logged_in(pg):
+    pg.goto("https://myaccount.google.com/", wait_until="domcontentloaded", timeout=60000)
+    pg.wait_for_timeout(2500)
+    return pg.url.startswith("https://myaccount.google.com")
 
 
 def google_logged_in():
-    """專用瀏覽器有沒有登入 Google。專用 Chrome 正開著（Wilson 在登入）時回 None。"""
-    from playwright.sync_api import sync_playwright
+    """專用瀏覽器有沒有登入 Google；開不起來回 None"""
     try:
-        with sync_playwright() as p:
-            ctx = _google_context(p)
-            page = ctx.new_page()
-            page.goto("https://reportcontent.google.com/dashboard", wait_until="domcontentloaded", timeout=60000)
-            page.wait_for_timeout(4000)
-            out = "accounts.google.com" not in page.url and page.locator('a[href*="ServiceLogin"]').count() == 0
-            ctx.close()
-            return out
+        with GoogleBrowser() as gb:
+            pg = gb.page()
+            ok = _is_logged_in(pg)
+            pg.close()
+            return ok
     except Exception:
         return None
 
 
-def google_submit(dry_run=False, log=print):
-    """Google：送待送的、查逾期的。兩件都要登入專用瀏覽器。
-    表單與報表記錄頁要登入後才看得到結構，登入後補上自動填與自動查（STRATEGY.md「流程重做」）；
-    在那之前回傳 not_ready，待送的留在儀表板代填清單，週報會說。"""
-    todo, overdue = groups("google"), google_overdue()
-    if not todo and not overdue:
-        return {"status": "nothing", "sent": 0}
-    li = google_logged_in()
-    base = {"sent": 0, "pending": len(todo), "overdue": len(overdue)}
-    if li is not True:
-        return {"status": "login_needed" if li is False else "browser_busy", **base}
-    return {"status": "not_ready", **base}
+def _parse_detail(data):
+    """報表詳細頁背後的資料：[_, [id, _, 建立, 更新, _, 狀態, 計數...], [[網址, _, 原因, 結果, 未編入索引, 序號, _], ...], ...]
+    結果 1＝核准、2＝拒絕；未編入索引＝1 代表 Google 本來就沒收錄（搜尋上本來就看不到，等同處理完）"""
+    out = []
+    for u in data[2] or []:
+        res = u[3] if len(u) > 3 else None
+        ni = len(u) > 4 and u[4] == 1
+        if res == 1:
+            out.append((u[0], "approved", "未編入索引" if ni else "核准"))
+        elif res == 2:
+            out.append((u[0], "rejected", u[2] or "拒絕"))
+    return out
+
+
+def google_reports(gb, log=print):
+    """讀報表記錄頁（不限時間、全部分頁），回傳 {報表ID: [(網址, approved|rejected, 說明), ...]}"""
+    import json as _json
+    got = {}
+    pg = gb.page()
+    def on(r):
+        m = re.search(r"legalremovalsintake-pa\.clients6\.google\.com/v1/inquiries/([0-9-]+)\?", r.url)
+        if m:
+            try:
+                got[m.group(1)] = _parse_detail(_json.loads(r.text()))
+            except Exception as e:
+                log(f"[google] 報表 {m.group(1)} 讀不懂：{e}")
+    pg.on("response", on)
+    pg.goto(GOOGLE_DASH, wait_until="networkidle", timeout=60000)
+    if "accounts.google.com" in pg.url:
+        pg.close()
+        raise PermissionError("Google 沒登入")
+    pg.get_by_text("不限時間", exact=True).first.click()
+    pg.wait_for_timeout(4000)
+    ids, seen = set(), None
+    for _ in range(50):                                   # 一頁 20 張，翻到沒有新的
+        found = set(re.findall(r"\b\d-\d{13}\b", pg.inner_text("body")))
+        if found == seen:
+            break
+        ids |= found
+        seen = found
+        nxt = pg.get_by_text("chevron_right").first
+        try:
+            nxt.click(timeout=3000)
+        except Exception:
+            break
+        pg.wait_for_timeout(3000)
+    for rid in sorted(ids):
+        pg.goto(GOOGLE_DETAIL.format(rid), wait_until="networkidle", timeout=60000)
+        pg.wait_for_timeout(1200)
+    pg.close()
+    missing = ids - set(got)
+    if missing:
+        log(f"[google] {len(missing)} 張報表沒讀到細節：{sorted(missing)[:3]}")
+    return got
+
+
+def google_apply(reports, log=print):
+    """把報表結果逐條寫回 filings。同一網址在不同報表有核准也有拒絕（重複檢舉），以核准為準。
+    回傳 {"approved": n, "rejected": n}（這次狀態有變的）。"""
+    best = {}
+    for rid, items in reports.items():
+        for url, st, why in items:
+            k = _clean(url)
+            if k not in best or (best[k][0] != "approved" and st == "approved"):
+                best[k] = (st, rid, why)
+    changed = {"approved": 0, "rejected": 0}
+    for r in rows("google", ("sent", "rejected", "queued")):
+        hit = best.get(_clean(r["url"]))
+        if not hit:
+            if r["state"] == "sent" and r["ticket"] in reports:
+                # 報表找得到、裡面卻沒有這條網址＝當初填錯網址（12-11 查到 6 月 10 條），從沒真的檢舉過
+                _set([r["id"]], state="queued", attempts=0, sent_date=None, ticket=None,
+                     note=f"報表 {r['ticket']} 裡檢舉的是別的網址（當初填錯），重送")
+                changed["refile"] = changed.get("refile", 0) + 1
+            continue
+        st, rid, why = hit
+        if r["state"] == "queued" and r["attempts"]:
+            continue                                      # 被拒後已排回重送，等新報表
+        if r["state"] != st or not r["ticket"]:
+            _set([r["id"]], state=st, ticket=r["ticket"] or rid,
+                 note=f"Google 報表 {rid}：{why}")
+            changed[st] += 1
+    return changed
+
+
+def google_check(log=print):
+    """每週：讀 Google 報表記錄頁，更新每條網址的結果（不靠回信）"""
+    with GoogleBrowser() as gb:
+        reps = google_reports(gb, log)
+    return google_apply(reps, log)
+
+
+# Google 規定姓氏必填、簽名要和「名字 姓氏」完全一樣，所以不能只寫 JAO
+GOOGLE_NAME = {"first": "JAO", "last": "JAOfilm"}
+GOOGLE_MAX_GROUPS = 10      # 一張表單最多放幾組（每部片一組）
+
+
+def _google_fill(pg, groups_):
+    """填 Google DMCA 表單（網頁搜尋）。欄位靠 aria-label；填完逐欄核對，對不上就丟錯不送。
+    名字、姓氏用 GOOGLE_NAME，簽名＝「名字 姓氏」（Google 規定要完全一致），公司 JAOfilm。"""
+    pg.goto(GOOGLE_FORM, wait_until="networkidle", timeout=60000)
+    pg.wait_for_timeout(2500)
+    if "accounts.google.com" in pg.url:
+        raise PermissionError("Google 沒登入")
+    pg.get_by_label("名字", exact=True).fill(GOOGLE_NAME["first"])
+    pg.get_by_label("姓氏", exact=True).fill(GOOGLE_NAME["last"])
+    pg.get_by_label("公司名稱", exact=True).fill(CONTACT["org"])
+    pg.get_by_role("radio", name="我自己").click()
+    owner = pg.locator("material-checkbox").nth(0)
+    if owner.get_attribute("aria-checked") != "true":
+        owner.click()
+    if "台灣" not in pg.get_by_role("button", name=re.compile("所在國家")).first.inner_text():
+        raise RuntimeError("國家不是台灣，表單可能改版")
+    pg.get_by_role("radio", name="否").click()
+    for i, g in enumerate(groups_):
+        if i:
+            pg.get_by_role("button", name="新增群組").click()
+            pg.wait_for_timeout(800)
+        pg.get_by_label("在這裡輸入說明").nth(i).fill(g["description"])
+        pg.get_by_label("在這裡輸入範例").nth(i).fill(g["film_url"])
+        pg.get_by_label("在這裡輸入網址").nth(i).fill("\n".join(g["urls"]))
+    boxes = pg.locator("material-checkbox")
+    for k in range(1, boxes.count()):              # 第 0 個是「我是著作權人」，其餘是三條宣誓
+        if boxes.nth(k).get_attribute("aria-checked") != "true":
+            boxes.nth(k).click()
+    d = date.today()
+    pg.get_by_role("button", name=re.compile("簽署日期")).click()
+    pg.wait_for_timeout(800)
+    cell = pg.locator(f'[role=gridcell][aria-label^="{d.day} {d.month}月 {d.year}"]').first
+    cell.scroll_into_view_if_needed()
+    cell.click()
+    pg.get_by_label("簽名", exact=True).fill(GOOGLE_NAME["first"] + " " + GOOGLE_NAME["last"])
+    pg.keyboard.press("Tab")                        # 讓表單跑驗證
+    pg.wait_for_timeout(1200)
+    # 核對
+    got = pg.evaluate("""() => ({
+        ta: [...document.querySelectorAll('textarea[aria-label]')].map(t => t.value),
+        boxes: [...document.querySelectorAll('material-checkbox')].map(b => b.getAttribute('aria-checked')),
+        date: (document.querySelector('[aria-label^="簽署日期"]') || {}).innerText || ''})""")
+    want = []
+    for g in groups_:
+        want += [g["description"], g["film_url"], "\n".join(g["urls"])]
+    problems = []
+    if got["ta"] != want:
+        problems.append("說明／範例／網址沒填對")
+    if not all(x == "true" for x in got["boxes"]):
+        problems.append("勾選框沒勾滿")
+    if "請選取日期" in got["date"]:
+        problems.append("簽署日期沒選到")
+    if pg.locator('[data-test-id="submit-button"]').is_disabled():
+        problems.append("提交按鈕按不下去（有欄位沒過驗證）")
+    if problems:
+        raise RuntimeError("Google 表單核對不過：" + "、".join(problems))
+
+
+def _google_send(pg):
+    """按提交，回傳報表 ID；遇到驗證（CAPTCHA）就回 'captcha'，不碰它"""
+    pg.locator('[data-test-id="submit-button"]').click()
+    for _ in range(40):
+        pg.wait_for_timeout(1500)
+        body = pg.inner_text("body")
+        if pg.locator('iframe[src*="recaptcha"], iframe[title*="reCAPTCHA"]').count() and "提交" in body:
+            if pg.locator('iframe[src*="recaptcha/api2/bframe"]').count():
+                return "captcha"
+        m = re.search(r"\b\d-\d{13}\b", body)
+        if m:
+            return m.group(0)
+        if re.search(r"已收到|感謝您|成功提交|we.ve received", body, re.I):
+            return "sent"
+    errs = pg.evaluate("() => [...document.querySelectorAll('[role=alert],.error-text,[class*=error]')].map(e=>e.innerText).filter(Boolean).slice(0,3)")
+    raise RuntimeError("按了提交但沒看到結果：" + " / ".join(errs)[:200])
+
+
+def google_submit(dry_run=False, log=print, shot=None):
+    """Google：先讀報表記錄頁更新結果（含逾期與填錯網址），再送待送的。
+    回傳 {"status": nothing|login_needed|browser_busy|captcha|ok|error, "sent": 張數, ...}"""
+    out = {"sent": 0, "checked": {}}
+    try:
+        with GoogleBrowser() as gb:
+            pg = gb.page()
+            if not _is_logged_in(pg):
+                pg.close()
+                return {"status": "login_needed", "sent": 0, "pending": len(groups("google")),
+                        "overdue": len(google_overdue())}
+            pg.close()
+            out["checked"] = google_apply(google_reports(gb, log), log)
+            todo = groups("google")
+            out["pending"] = len(todo)
+            if not todo:
+                out["status"] = "ok" if out["checked"] else "nothing"
+                return out
+            for i in range(0, len(todo), GOOGLE_MAX_GROUPS):
+                batch = todo[i:i + GOOGLE_MAX_GROUPS]
+                pg = gb.page()
+                _google_fill(pg, batch)
+                if shot:
+                    pg.screenshot(path=shot, full_page=True)
+                if dry_run:
+                    log(f"[google] 試填 {len(batch)} 組通過（沒送出）")
+                    pg.close()
+                    continue
+                rid = _google_send(pg)
+                pg.close()
+                if rid == "captcha":
+                    out["status"] = "captcha"
+                    return out
+                ids = [x for g in batch for x in g["ids"]]
+                mark_sent(ids, None if rid == "sent" else rid)
+                out["sent"] += 1
+                log(f"[google] 送出 {len(batch)} 組、{len(ids)} 條，報表 {rid}")
+                time.sleep(20)
+    except PermissionError:
+        return {"status": "login_needed", "sent": out["sent"]}
+    except Exception as e:                         # 表單改版、逾時：停下來，週報會說，留代填清單
+        out.update(status="error", error=f"{type(e).__name__}: {e}"[:200])
+        return out
+    out["status"] = "ok"
+    out["overdue"] = len(google_overdue())
+    return out
 
 
 # ── 搬舊資料（一次性）─────────────────────────────────────────────────────────

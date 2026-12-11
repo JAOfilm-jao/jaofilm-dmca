@@ -307,9 +307,10 @@ def _google_status():
 
 @app.route("/google-login", methods=["POST"])
 def google_login():
-    """開專用 Chrome 到 Google 登入頁（固定指令、不吃參數）。登入完關掉視窗即可。"""
-    subprocess.Popen(["open", "-na", "Google Chrome", "--args", f"--user-data-dir={sr.PROFILE}",
-                      "--no-first-run", "https://accounts.google.com/"])
+    """開專用 Chrome 到 Google 登入頁（固定指令、不吃參數）。登入完不用關，工具會直接接上這個視窗。"""
+    subprocess.Popen([sr.CHROME, f"--remote-debugging-port={sr.GOOGLE_PORT}", f"--user-data-dir={sr.PROFILE}",
+                      "--profile-directory=Default", "--no-first-run", "https://accounts.google.com/"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return jsonify({"ok": True})
 
 
@@ -786,10 +787,20 @@ def weekly():
     if changes:
         parts.append("站政策變動：" + "、".join(f"{d}→{n}" for d, o, n, w in changes))
     need = []                       # 只有這些要 Wilson 動手
-    if google.get("status") == "not_ready":
-        need.append(f"Google 已登入，自動填表還沒接上：待送 {google.get('pending', 0)} 組、逾期 {overdue} 條，跟 Claude 說「代填 Google」")
-    if google.get("status") in ("login_needed", "browser_busy"):
-        need.append(f"Google 待送 {google.get('pending', 0)} 組、{overdue} 條超過 30 天沒回：要在專用瀏覽器登入 Google 一次（儀表板有按鈕）")
+    gst = google.get("status")
+    if gst == "login_needed":
+        need.append(f"Google 登入過期：待送 {google.get('pending', 0)} 組沒送。儀表板「開 Google 登入視窗」登入一次")
+    elif gst == "captcha":
+        need.append("Google 送出時要人工驗證，這次沒送。跟 Claude 說「代填 Google」")
+    elif gst == "error":
+        need.append(f"Google 自動送出錯（{google.get('error', '')[:80]}），待送的留在儀表板代填清單")
+    elif gst == "browser_busy":
+        need.append("Google 專用 Chrome 開不起來（可能有視窗開著），這次沒送")
+    if overdue:
+        need.append(f"Google {overdue} 條送出超過 30 天，報表記錄頁還沒結果")
+    ck = google.get("checked") or {}
+    if ck.get("refile"):
+        parts.append(f"Google {ck['refile']} 條當初填錯網址，已重送")
     if bing.get("failed"):
         need.append(f"Bing {bing['failed']} 張送不出去（{bing['errors'][0][:80]}）")
     if r.get("errors"):
