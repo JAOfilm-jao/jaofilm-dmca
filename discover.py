@@ -79,7 +79,7 @@ def film_patterns(f):
     if m:
         n = int(m.group(1))
         return [rf"(?i)the\W*boys\W*(no\W*)?0*{n}(?!\d)"]
-    return [re.escape(t).replace(r"\ ", r"\W*")]
+    return ["(?i)" + re.escape(t).replace(r"\ ", r"\W*")]   # 12-11：原本分大小寫，小寫網址的 Burning Barcelona 漏掉
 
 
 def match_film(text, films):
