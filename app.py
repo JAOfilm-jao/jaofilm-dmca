@@ -18,6 +18,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 sys.path.insert(0, str(Path(__file__).parent))
 import tracker
+import mailer
 from investigate import investigate
 import filing
 import discover
@@ -555,6 +556,66 @@ def add_bulk():
     return jsonify({"ok": True, "message": f"正在處理 {len(urls)} 個網址，稍後重新整理查看結果"})
 
 
+def _ping_url(url: str) -> int:
+    """回傳 HTTP status code；連線失敗回傳負數"""
+    import requests as _req
+    try:
+        resp = _req.get(
+            url, timeout=12, allow_redirects=True,
+            headers={"User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            )},
+            verify=True,
+        )
+        return resp.status_code
+    except _req.exceptions.SSLError:
+        return -1
+    except _req.exceptions.Timeout:
+        return -2
+    except _req.exceptions.ConnectionError:
+        return -3
+    except Exception:
+        return -9
+
+def _code_to_verdict(code: int):
+    """(verdict, label) from HTTP status code"""
+    if code == 404:
+        return "removed", "404：已刪除"
+    if code == 410:
+        return "removed", "410：永久移除"
+    if code == 200:
+        return "up", "200：仍在線"
+    if code in (301, 302, 307, 308):
+        return "up", f"{code}：重新導向（仍活著）"
+    if code == 403:
+        return "unknown", "403：拒絕存取（無法確認）"
+    if code == -1:
+        return "unknown", "SSL 錯誤（無法確認）"
+    if code == -2:
+        return "unknown", "連線逾時（無法確認）"
+    if code == -3:
+        return "check", "連線拒絕（可能下架，請手動確認）"
+    return "unknown", f"HTTP {code}（無法確認）"
+
+def _get_extra_urls_from_notice(case_id: int, domain: str) -> list:
+    """從 notice 檔案解析 extra URLs（DB 無記錄時的 fallback）"""
+    import re as _re
+    notices_dir = Path(__file__).parent / "notices"
+    domain_safe = (domain or "").replace(".", "_")
+    # 優先找 case-ID 命名的檔案
+    candidates = list(notices_dir.glob(f"*_c{case_id}_google.txt"))
+    if not candidates:
+        candidates = list(notices_dir.glob(f"*_{domain_safe}_google.txt"))
+    if not candidates:
+        return []
+    text = candidates[0].read_text(encoding="utf-8", errors="ignore")
+    urls = _re.findall(r'https?://\S+', text)
+    return [u.rstrip('.,;\n') for u in urls
+            if "google.com" not in u.lower() and "support.google" not in u.lower()]
+
+
 def check_all():
     """ping 所有 submitted 案件的全部 URL（主 URL + extra_urls）。每週排程跑。"""
     rows = tracker.list_all()
@@ -696,7 +757,7 @@ def weekly():
     except Exception as e:
         r = {"errors": [f"{type(e).__name__}: {e}"], "new_candidates": 0, "closed": []}
     flat = [dict(x) for x in tracker.list_all()]
-    n_paste = sum(len(g["urls"]) for g in paste_groups(flat, "google"))
+    n_paste = sum(len(g["urls"]) for e in ("google", "bing") for g in paste_groups(flat, e))
     parts = []
     if r.get("new_candidates"):
         parts.append(f"{r['new_candidates']} 個新候選待確認")
