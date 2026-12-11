@@ -489,6 +489,13 @@ def google_apply(reports, log=print):
             if k not in best or (best[k][0] != "approved" and st == "approved"):
                 best[k] = (st, rid, why)
     changed = {"approved": 0, "rejected": 0}
+    lost_cut = (date.today() - timedelta(days=3)).isoformat()
+    for r in rows("google", ("sent",)):
+        if r["ticket"] and r["ticket"] not in reports and (r["sent_date"] or "9999") <= lost_cut:
+            # 送出拿到編號，3 天後記錄頁還沒有這張＝Google 沒真的收，重送
+            _set([r["id"]], state="queued", attempts=0, sent_date=None, ticket=None,
+                 note=f"報表 {r['ticket']} 送出 3 天後記錄頁找不到，重送")
+            changed["refile"] = changed.get("refile", 0) + 1
     for r in rows("google", ("sent", "rejected", "queued")):
         hit = best.get(_clean(r["url"]))
         if not hit:
@@ -516,7 +523,7 @@ def google_check(log=print):
 
 
 # Google 規定姓氏必填、簽名要和「名字 姓氏」完全一樣，所以不能只寫 JAO
-GOOGLE_NAME = {"first": "JAO", "last": "JAOfilm"}
+GOOGLE_NAME = {"first": "CHIH WEI", "last": "JAO"}   # Wilson 12-11 定：Google 用本名，6 月也是
 GOOGLE_MAX_GROUPS = 10      # 一張表單最多放幾組（每部片一組）
 
 
@@ -578,22 +585,35 @@ def _google_fill(pg, groups_):
         raise RuntimeError("Google 表單核對不過：" + "、".join(problems))
 
 
-def _google_send(pg):
-    """按提交，回傳報表 ID；遇到驗證（CAPTCHA）就回 'captcha'，不碰它"""
-    pg.locator('[data-test-id="submit-button"]').click()
+def _google_send(pg, log=print):
+    """送出並回傳 Google 給的報表 ID。只認 Google 送出 API 的回應或頁面上的報表 ID（12-11 教訓：
+    用「感謝您」之類字樣判斷會誤判）。跳出要人作答的驗證就回 'captcha'，不碰它。拿不到 ID 就丟錯。"""
+    posts = []
+    def on(r):
+        if r.request.method == "POST" and "legalremovalsintake" in r.url:
+            try:
+                posts.append((r.status, r.text()[:4000]))
+            except Exception:
+                posts.append((r.status, ""))
+    pg.on("response", on)
+    btn = pg.locator('[data-test-id="submit-button"]')
+    btn.scroll_into_view_if_needed()
+    btn.focus()                                       # 右下角 reCAPTCHA 標示會蓋住按鈕，用鍵盤按
+    pg.keyboard.press("Enter")
     for _ in range(40):
         pg.wait_for_timeout(1500)
-        body = pg.inner_text("body")
-        if pg.locator('iframe[src*="recaptcha"], iframe[title*="reCAPTCHA"]').count() and "提交" in body:
-            if pg.locator('iframe[src*="recaptcha/api2/bframe"]').count():
-                return "captcha"
-        m = re.search(r"\b\d-\d{13}\b", body)
+        if any(f for f in pg.frames if "recaptcha" in f.url and "bframe" in f.url and f.is_detached() is False) and \
+                pg.locator('iframe[src*="bframe"]').first.is_visible() if pg.locator('iframe[src*="bframe"]').count() else False:
+            return "captcha"
+        for st, body in posts:
+            m = re.search(r"\b\d-\d{13}\b", body)
+            if st == 200 and m:
+                return m.group(0)
+        m = re.search(r"\b\d-\d{13}\b", pg.inner_text("body"))
         if m:
             return m.group(0)
-        if re.search(r"已收到|感謝您|成功提交|we.ve received", body, re.I):
-            return "sent"
-    errs = pg.evaluate("() => [...document.querySelectorAll('[role=alert],.error-text,[class*=error]')].map(e=>e.innerText).filter(Boolean).slice(0,3)")
-    raise RuntimeError("按了提交但沒看到結果：" + " / ".join(errs)[:200])
+    log(f"[google] 送出回應：{[(st, b[:200]) for st, b in posts]}")
+    raise RuntimeError(f"按了提交但沒拿到報表編號（POST {len(posts)} 次：{[st for st, _ in posts]}）")
 
 
 def google_submit(dry_run=False, log=print, shot=None):
@@ -624,13 +644,13 @@ def google_submit(dry_run=False, log=print, shot=None):
                     log(f"[google] 試填 {len(batch)} 組通過（沒送出）")
                     pg.close()
                     continue
-                rid = _google_send(pg)
+                rid = _google_send(pg, log)
                 pg.close()
                 if rid == "captcha":
                     out["status"] = "captcha"
                     return out
                 ids = [x for g in batch for x in g["ids"]]
-                mark_sent(ids, None if rid == "sent" else rid)
+                mark_sent(ids, rid)
                 out["sent"] += 1
                 log(f"[google] 送出 {len(batch)} 組、{len(ids)} 條，報表 {rid}")
                 time.sleep(20)

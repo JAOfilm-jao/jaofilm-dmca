@@ -29,7 +29,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 
 `filings` 表（`search_removal.py`）：每條網址 × 每個搜尋引擎一筆，state＝queued／sent／approved／rejected／gave_up／gone，ticket＝Google 檢舉編號或 Bing 案件編號。**網頁還在不在不拿來判斷搜尋引擎有沒有處理**（12-11 教訓）。Google 送出 30 天沒回＝逾期。
 Google 專用瀏覽器：`~/.jaofilm-dmca-chrome` 的 Default 設定檔（跟 X 共用），jao@jaofilm.com 已登入（12-11）。`GoogleBrowser` 用真的 Chrome 開（`--remote-debugging-port=9223`，無畫面）再用 CDP 接上；Playwright 自己開的讀不到登入。登入視窗開著就直接接那個視窗。儀表板「開 Google 登入視窗」也開 9223。
-`google_submit()` 每週：先讀報表記錄頁（`google_reports`，背後資料 `legalremovalsintake-pa .../v1/inquiries/<報表ID>`：每條網址第 4 欄 1＝核准、2＝拒絕，第 5 欄 1＝未編入索引）逐條寫回；報表編號對得上、報表裡卻沒有該網址＝當初填錯，排回重送。再填表（`_google_fill`，欄位靠 aria-label，填完核對，提交鈕 `data-test-id=submit-button`），遇 reCAPTCHA 回 captcha 不碰。名字用 `GOOGLE_NAME`（Google 規定姓氏必填、簽名＝「名字 姓氏」）。
+`google_submit()` 每週：先讀報表記錄頁（`google_reports`，背後資料 `legalremovalsintake-pa .../v1/inquiries/<報表ID>`：每條網址第 4 欄 1＝核准、2＝拒絕，第 5 欄 1＝未編入索引）逐條寫回；報表編號對得上、報表裡卻沒有該網址＝當初填錯，排回重送。再填表（`_google_fill`，欄位靠 aria-label，填完核對，提交鈕 `data-test-id=submit-button`），遇 reCAPTCHA 回 captcha 不碰。名字用 `GOOGLE_NAME`＝本名 CHIH WEI / JAO（Wilson 12-11 定；Google 規定姓氏必填、簽名＝「名字 姓氏」；Bing 仍署名 JAO）。送出只認 Google 回傳的報表編號（`_google_send`，右下 reCAPTCHA 標示蓋住按鈕，用 focus＋Enter）；送出 3 天後記錄頁還找不到該編號就排回重送。
 儀表板所有 POST 只接受本站 Origin（`_same_origin_only`）。
 
 站政策（`sites` 表）：`email`＝主機商有回應、`search_only`＝寄 30 天沒下架、`benign`＝不是盜版站。`auto=1` 每週依結果重算，介面改過的 `auto=0` 不動。
