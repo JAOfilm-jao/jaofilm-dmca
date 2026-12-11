@@ -111,7 +111,9 @@ def _page_lane(c, evs, verdicts, today):
     if sent:
         start = date.fromisoformat(max(e["day"] for e in sent))   # 重寄就從最近一封重新算
         due = start + timedelta(days=WAIT_DAYS)
-        who = "寄信給平台" if plat else ("寄 Cloudflare" if all("Cloudflare" in e["text"] for e in sent) else "寄信")
+        last = max(sent, key=lambda e: (e["day"], e.get("id", 0)))["text"]
+        who = ("寄信給平台" if plat else "寄信給網站" if "給網站" in last
+               else "寄 Cloudflare" if all("Cloudflare" in e["text"] for e in sent) else "寄信")
         if today < due:
             return {"steps": [(who, OK), ("等回覆", NOW), ("下架", TODO)],
                     "next": f"{md(due)} 判斷：沒下架就改只送搜尋{tail}", "done": False, "wait": due}
