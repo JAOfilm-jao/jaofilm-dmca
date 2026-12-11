@@ -1,4 +1,5 @@
-"""每週巡查（策略 v1，見 STRATEGY.md）：查 Google → 產生候選 → 記成績 → 搜尋側結案。
+"""每週巡查（策略 v1，見 STRATEGY.md）：查 Google → 產生候選 → 記成績 → 搜尋側結案；
+再到已知盜版站站內搜尋（sitecrawl.py），標題像或縮圖對到母檔（fingerprint.py）就列候選。
 
 用法：
   python3 discover.py            跑一次（app.py 每週一 10:00 自動跑）
@@ -112,21 +113,8 @@ def is_own(url):
     return any(u.startswith(p) for p in OWN_PREFIXES)
 
 
-def run(dry_run=False):
-    films = load_films()
-    plan = [(f, q) for f in films for q in film_queries(f)] + [(None, q) for q in BRAND_QUERIES]
-    if dry_run:
-        for f, q in plan:
-            print(f"{(f or {}).get('title', '（品牌）'):24} {q}")
-        print(f"{len(plan)} 組 × {len(LOCATIONS)} 地區 = {len(plan) * len(LOCATIONS)} 次查詢")
-        return {}
-
-    env = load_env()
-    login, pw = env.get("DATAFORSEO_LOGIN"), env.get("DATAFORSEO_PASSWORD")
-    if not (login and pw):
-        raise SystemExit("缺 DATAFORSEO_LOGIN／DATAFORSEO_PASSWORD：jao-secret set jaofilm-dmca DATAFORSEO_LOGIN")
-    auth = base64.b64encode(f"{login}:{pw}".encode()).decode()
-
+def google_run(films, plan, auth):
+    """Google 那一半：候選、成績、搜尋側結案。回傳摘要（不寫 log）。"""
     today = date.today().isoformat()
     known_cases = {tracker.normalize_url(r["url"]): r for r in tracker.list_all()}
     known_cands = {tracker.normalize_url(r["url"]): r for r in tracker.query("SELECT * FROM candidates")}
@@ -206,8 +194,69 @@ def run(dry_run=False):
                 tracker.update(c["id"], "closed", (c["notes"] or "") + f" | 連續兩週搜尋看不到，結案 {today}")
                 closed.append(c["id"])
 
-    summary = {"queries": len(plan) * len(LOCATIONS), "errors": errors, "new_candidates": new_cands,
-               "gone": gone, "closed": closed, "cost_usd": round(cost, 4)}
+    return {"queries": len(plan) * len(LOCATIONS), "errors": errors, "new_candidates": new_cands,
+            "gone": gone, "closed": closed, "cost_usd": round(cost, 4)}
+
+
+def _film_by_code(films, code):
+    return next((f for f in films if f.get("code") == code), None)
+
+
+def site_run(films):
+    """已知盜版站站內搜尋（不用 API）：標題像 JAOfilm 的，或縮圖對到母檔的，列候選。"""
+    import fingerprint
+    import sitecrawl
+    fingerprint._cache = None          # app 常駐，參考庫可能這週才補過，重新載入
+    today = date.today().isoformat()
+    known = {tracker.normalize_url(r["url"]) for r in tracker.list_all()}
+    known |= {tracker.normalize_url(r["url"]) for r in tracker.query("SELECT url FROM candidates")}
+    results, errors = sitecrawl.crawl()
+    new_cands, fp_hits = 0, 0
+    for it in results:
+        url = it["url"]
+        if tracker.normalize_url(url) in known or is_legitimate(url):
+            continue
+        titled = bool(sitecrawl.LOOKS_LIKE_US.search(f"{it['title']} {url}"))
+        fp = fingerprint.match_image_url(it["thumb"]) if it.get("thumb") else None
+        fp_ok = bool(fp and fp["match"])
+        if not (titled or fp_ok):
+            continue
+        film = match_film(f"{it['title']} {url}", films) or (_film_by_code(films, fp["code"]) if fp_ok else None)
+        note = f"縮圖對到 {fp['code']}（差 {fp['dist']} 位元）" if fp_ok else ""
+        fp_hits += fp_ok
+        tracker.execute(
+            "INSERT OR IGNORE INTO candidates (url, domain, film_slug, film_title, film_url, query, source, "
+            "title, snippet, found_date, thumb, fp_code, fp_dist) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (url, it["domain"], (film or {}).get("id"), (film or {}).get("title"), (film or {}).get("url"),
+             it["query"], "site", it["title"][:300], note, today, it.get("thumb"),
+             fp["code"] if fp else None, fp["dist"] if fp else None))
+        known.add(tracker.normalize_url(url))
+        new_cands += 1
+    return {"site_results": len(results), "site_new_candidates": new_cands, "site_fp_hits": fp_hits,
+            "site_errors": errors}
+
+
+def run(dry_run=False):
+    films = load_films()
+    plan = [(f, q) for f in films for q in film_queries(f)] + [(None, q) for q in BRAND_QUERIES]
+    if dry_run:
+        for f, q in plan:
+            print(f"{(f or {}).get('title', '（品牌）'):24} {q}")
+        print(f"{len(plan)} 組 × {len(LOCATIONS)} 地區 = {len(plan) * len(LOCATIONS)} 次查詢")
+        return {}
+    today = date.today().isoformat()
+    env = load_env()
+    login, pw = env.get("DATAFORSEO_LOGIN"), env.get("DATAFORSEO_PASSWORD")
+    if login and pw:
+        summary = google_run(films, plan, base64.b64encode(f"{login}:{pw}".encode()).decode())
+    else:
+        summary = {"queries": 0, "errors": [], "new_candidates": 0, "gone": [], "closed": [], "google": "未設定"}
+    try:
+        site = site_run(films)
+    except Exception as e:
+        site = {"site_errors": [f"站內巡查失敗：{type(e).__name__}: {e}"], "site_new_candidates": 0}
+    summary.update(site)
+    summary["new_candidates"] = summary.get("new_candidates", 0) + site.get("site_new_candidates", 0)
     (HERE / "logs").mkdir(exist_ok=True)
     with open(HERE / "logs" / "discover.log", "a") as fh:
         fh.write(json.dumps({"date": today, **summary}, ensure_ascii=False) + "\n")

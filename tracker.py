@@ -79,6 +79,10 @@ def init():
             film_slug TEXT, film_title TEXT, film_url TEXT, query TEXT, source TEXT,
             title TEXT, snippet TEXT, rank INTEGER, found_date TEXT,
             status TEXT DEFAULT 'new', decided_date TEXT, case_id INTEGER)""")
+        ccols = [r[1] for r in conn.execute("PRAGMA table_info(candidates)").fetchall()]
+        for col, typ in (("thumb", "TEXT"), ("fp_code", "TEXT"), ("fp_dist", "INTEGER")):
+            if col not in ccols:
+                conn.execute(f"ALTER TABLE candidates ADD COLUMN {col} {typ}")
         # 成績：每週每部片的 Google 前 30 名中，盜版（已知盜版站＋待確認候選）有幾條
         conn.execute("""CREATE TABLE IF NOT EXISTS scores (
             date TEXT, film_slug TEXT, film_title TEXT, n_pirate INTEGER, n_results INTEGER, urls TEXT,

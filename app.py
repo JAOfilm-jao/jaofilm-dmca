@@ -21,6 +21,7 @@ import tracker
 from investigate import investigate
 import filing
 import discover
+import sitecrawl
 from config import LEGITIMATE_SOURCES
 
 app = Flask(__name__)
@@ -220,6 +221,13 @@ def score_rows():
     old = {r["film_slug"]: r["n_pirate"] for r in rows if r["date"] == prev} if prev else {}
     out = [{"title": r["film_title"], "n": r["n_pirate"], "prev": old.get(slug)} for slug, r in cur.items()]
     return sorted(out, key=lambda x: (-x["n"], x["title"])), latest
+
+
+@app.context_processor
+def _asset_version():
+    """靜態檔用修改時間當 ?v=，改了 CSS 不用手動改版本號"""
+    st = Path(__file__).parent / "static"
+    return {"v": int(max(f.stat().st_mtime for f in st.glob("*.*")))}
 
 
 @app.route("/")
@@ -673,9 +681,16 @@ def weekly():
     """每週一：重算站政策 → 檢查已送網址是否下線 → 巡查 Google → Telegram 一則摘要"""
     changes = filing.relearn_policies()
     pings = check_all()
+    # 縮圖參考庫：WORK_MAIN 有接上才補（只算新輸出的檔，新片自動進來）
+    try:
+        import fingerprint
+        if fingerprint.ROOT.exists():
+            fingerprint.build(verbose=False)
+    except Exception as e:
+        print(f"[weekly] fingerprint build: {e}")
     try:
         # 還沒接 DataForSEO：不跑巡查、不當錯誤通知（儀表板上方有提示）
-        r = discover.run() if discover.load_env().get("DATAFORSEO_LOGIN") else {"errors": [], "new_candidates": 0, "closed": []}
+        r = discover.run()   # 沒設 DataForSEO 時只跑站內巡查
     except SystemExit as e:
         r = {"errors": [str(e)], "new_candidates": 0, "closed": []}
     except Exception as e:
@@ -694,7 +709,9 @@ def weekly():
     if changes:
         parts.append("站政策變動：" + "、".join(f"{d}→{n}" for d, o, n, w in changes))
     if r.get("errors"):
-        parts.append(f"巡查有 {len(r['errors'])} 個錯誤（看 logs/discover.log）")
+        parts.append(f"Google 巡查有 {len(r['errors'])} 個錯誤（看 logs/discover.log）")
+    if r.get("site_errors") and len(r["site_errors"]) >= 2 * len(sitecrawl.SITE_SEARCH):
+        parts.append("站內巡查全部失敗（看 logs/discover.log）")
     if parts:
         _notify("JAOfilm DMCA 週報", "；".join(parts) + "。開 localhost:5002", phone="warn" if r.get("errors") else "info")
     print(f"[weekly] {parts}")

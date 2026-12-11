@@ -109,7 +109,10 @@ Claude 反駁、Gemini 同意修正的：
 
 等 Wilson：DataForSEO 帳號（巡查才會動）、Google 處理結果信轉寄、第一次貼清單。
 
-還沒做（下一輪）：
-- 已知盜版站的站內巡查（不經 Google，抓剛上傳的）。
-- 縮圖比對（pHash）判斷改了標題的盜版：要先從母檔每部片截參考圖。
+第二輪（2026-12-11 同日）：
+- 站內巡查 `sitecrawl.py`：9 個盜版站的站內搜尋（igay69、4gay、gayvd、gaydudesfucking、gayck、2bgay、gayvids、gayhub、pornone），每週跟 Google 巡查一起跑，不用 API。boyfriendtv、gayforit、gaymaletube 擋機器人（403），只能靠 Google 那一路。
+- 縮圖比對 `fingerprint.py`：WORK_MAIN 25 部作品、447 支輸出影片（正片、預告、社群片段），每秒 4 格、每格 4 種裁切存 pHash。站內搜尋結果標題沒寫 JAOfilm 時，縮圖跟母檔差 8 位元以內也列候選，介面會寫「縮圖對到 JF_No6（差 3 位元）」。
+- 限制（實測）：縮圖跟參考格差半秒、或快動作畫面就可能對不上；所以比對只當輔助訊號，主力仍是標題。新片的輸出檔每週巡查時自動補進參考庫（WORK_MAIN 要接著）。
+
+還沒做：
 - 手機確認：現在儀表板只在 M5（localhost）。出國時 M5 也帶著，週報到 Telegram 後開 M5 處理；要不要做手機版另議。

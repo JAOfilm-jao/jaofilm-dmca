@@ -6,244 +6,215 @@
 <title>JAOfilm DMCA</title>
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; letter-spacing: 0; }
-  body { background: #111; color: #fff; font-family: "ABC Diatype", "Helvetica Neue", Arial, sans-serif; font-size: 14px; }
-  a { color: inherit; }
-  .header { background: #1a1a1a; border-bottom: 1px solid #333; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
-  .header h1 { font-size: 16px; font-weight: 600; }
-  .stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 12px; color: #888; }
-  .stats b { color: #fff; font-size: 18px; margin-right: 4px; }
-  .main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
-  .banner { border: 1px solid #f5a623; color: #f5a623; padding: 12px 14px; margin-bottom: 20px; font-size: 13px; line-height: 1.6; }
-  h2 { font-size: 15px; font-weight: 600; margin: 32px 0 6px; display: flex; gap: 10px; align-items: baseline; }
-  h2 .n { color: #888; font-weight: 400; font-size: 13px; }
-  .hint { color: #777; font-size: 12px; margin-bottom: 12px; line-height: 1.6; }
-  .row { background: #1a1a1a; border: 1px solid #2a2a2a; border-left: 3px solid #444; padding: 10px 12px; margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-  .row.red { border-left-color: #ff4d4d; } .row.orange { border-left-color: #ff8c00; } .row.yellow { border-left-color: #f5a623; } .row.green { border-left-color: #4caf50; }
-  .dom { font-weight: 600; min-width: 150px; }
-  .film { color: #999; font-size: 12px; }
-  .label { color: #f5a623; font-size: 12px; flex: 1; min-width: 160px; }
-  .row.red .label { color: #ff6b6b; } .row.green .label { color: #4caf50; } .row.orange .label { color: #ff8c00; }
-  .ttl { color: #ccc; font-size: 12px; flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .url { color: #666; font-size: 11px; flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
-  .url:hover { color: #aaa; }
-  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
-  .btn { background: #1610BB; color: #fff; border: none; padding: 7px 12px; font-size: 12px; cursor: pointer; white-space: nowrap; font-family: inherit; text-decoration: none; display: inline-block; }
-  .btn:hover { filter: brightness(1.2); } .btn:disabled { opacity: .4; cursor: default; }
-  .btn.grey { background: #333; } .btn.green { background: #2a7a2a; } .btn.red { background: #a52000; } .btn.ghost { background: none; border: 1px solid #444; color: #aaa; }
-  select, input[type=url], textarea { background: #111; color: #eee; border: 1px solid #444; padding: 7px 9px; font-size: 12px; font-family: inherit; }
-  textarea { width: 100%; resize: vertical; }
-  .empty { color: #555; font-size: 13px; padding: 8px 0; }
-  .group { background: #1a1a1a; border: 1px solid #2a2a2a; padding: 12px; margin-bottom: 10px; }
-  .group-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .group-head b { flex: 1; }
-  .field { margin-bottom: 8px; }
-  .field-label { font-size: 11px; color: #888; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center; }
-  .field-label button { background: none; border: 1px solid #444; color: #aaa; font-size: 11px; padding: 2px 8px; cursor: pointer; font-family: inherit; }
-  .field-value { background: #111; border: 1px solid #333; padding: 7px 9px; font-size: 12px; color: #ccc; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; }
-  .engine { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 8px; }
-  .engine b { font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #262626; }
-  th { color: #777; font-weight: 400; font-size: 12px; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .up { color: #ff6b6b; } .down { color: #4caf50; }
-  details { margin-top: 28px; border-top: 1px solid #262626; padding-top: 14px; }
-  summary { cursor: pointer; font-size: 14px; font-weight: 600; color: #ccc; }
-  summary .n { color: #777; font-weight: 400; font-size: 12px; margin-left: 6px; }
-  details > div { margin-top: 12px; }
-  .msg { font-size: 12px; color: #888; margin-top: 8px; min-height: 16px; }
-  .form-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .form-row input[type=url] { flex: 1; min-width: 240px; }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2a7a2a; color: #fff; padding: 8px 16px; font-size: 13px; display: none; z-index: 20; }
-</style>
+<script src="{{ url_for('static', filename='theme.js') }}?v={{ v }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='wall.css') }}?v={{ v }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='dmca.css') }}?v={{ v }}">
+{# 總站選單：正本在 JAO next（5020），跟演員 CRM 一樣直接載那一份 #}
+<link rel="stylesheet" href="http://127.0.0.1:5020/static/jao-nav.css">
+<script src="http://127.0.0.1:5020/static/jao-nav.js" defer></script>
 </head>
 <body>
+{# 版面（2026-12-11 照 JAO next Swiss Transit B）：頂列 → 狀態列 → 要你決定（橘）→ 本週要貼（炭黑）→ 成績（綠）→ 收起來的其他。 #}
+{% set n_todo = candidates|length + decide_cases|length %}
+{% set n_paste = google_groups|map(attribute='urls')|map('length')|sum + bing_groups|map(attribute='urls')|map('length')|sum %}
 
-<div class="header">
-  <h1>JAOfilm DMCA</h1>
-  <div class="stats">
-    <span><b>{{ totals.removed }}</b>已下架</span>
-    <span><b>{{ totals.closed }}</b>搜尋已清除</span>
-    <span><b>{{ totals.open }}</b>處理中</span>
-    <span>上次巡查：{{ last_run.date if last_run else "還沒跑過" }}</span>
-  </div>
-</div>
+<header class="d-top2">
+  <a class="v-logo" href="/">JAO</a>
+  <span class="d-name">DMCA</span>
+  <span class="d-now">上次巡查 {{ last_run.date if last_run else "還沒跑過" }}・每週一 10:00</span>
+  <button type="button" class="n-theme" aria-pressed="false">Dark</button>
+  <button type="button" class="d-addbtn" onclick="openAdd()">+ 網址</button>
+</header>
 
-<div class="main">
+<main class="d-wrap">
 
-  {% if not serp_ready %}
-  <div class="banner">每週 Google 巡查還沒接上：需要 DataForSEO 帳號（每月不到 1 美元）。接上之前，候選清單和成績不會自動出現；手動新增網址、寄信、貼上清單都照常可用。</div>
+<section class="d-dash" aria-label="狀態">
+  {% if n_todo or n_paste %}
+  <a class="todo" href="{{ '#todo' if n_todo else '#paste' }}"><span class="d-k">要你處理</span><span class="d-txt">{% if n_todo %}{{ n_todo }} 件要決定{% endif %}{% if n_todo and n_paste %}・{% endif %}{% if n_paste %}{{ n_paste }} 條要貼{% endif %}</span></a>
+  {% else %}
+  <div class="clear"><span class="d-k">要你處理</span><span class="d-txt">沒有，都好了</span></div>
   {% endif %}
-  {% if last_run and last_run.errors %}
-  <div class="banner">上次巡查有 {{ last_run.errors|length }} 個錯誤：{{ last_run.errors[0] }}</div>
-  {% endif %}
+  <div><span class="d-k">已下架</span><b class="d-num">{{ totals.removed }}</b></div>
+  <div><span class="d-k">搜尋已清除</span><b class="d-num">{{ totals.closed }}</b></div>
+  <div><span class="d-k">處理中</span><b class="d-num">{{ totals.open }}</b></div>
+</section>
 
-  <!-- ① 要你決定 -->
-  <h2>要你決定 <span class="n">{{ candidates|length + decide_cases|length }}</span></h2>
-  <div class="hint">按「是盜版」就等於你確認侵權：系統會建案、依站政策寄信，並放進本週要貼的清單。</div>
+{% if not serp_ready %}
+<div class="d-alert">每週 Google 巡查還沒接上：需要 DataForSEO 帳號（每月不到 1 美元）。接上之前只跑盜版站站內搜尋；手動新增網址、寄信、貼上清單都照常可用。</div>
+{% endif %}
+{% if last_run and last_run.errors %}
+<div class="d-alert">上次 Google 巡查有 {{ last_run.errors|length }} 個錯誤：{{ last_run.errors[0] }}</div>
+{% endif %}
+
+<!-- ① 要你決定 -->
+<section class="d-mod" id="todo">
+  <div class="d-strip {{ 'urgent' if n_todo else 'go' }}">要你決定 <span class="n">{{ n_todo }}</span></div>
+  {% if candidates %}<p class="d-hint">按「是盜版」等於你確認侵權：系統會建案、依站政策寄信，並放進本週要貼的清單。</p>{% endif %}
 
   {% for c in candidates %}
-  <div class="row yellow" id="cand-{{ c.id }}">
-    <span class="dom">{{ c.domain }}</span>
-    <select id="cand-film-{{ c.id }}" data-default="{{ c.film_slug or '' }}" class="film-select"><option value="">（哪部片）</option></select>
-    <div class="btns">
-      <button class="btn" onclick="decide({{ c.id }}, 'confirm')">是盜版</button>
-      <button class="btn grey" onclick="decide({{ c.id }}, 'reject')">不是</button>
-      <button class="btn ghost" onclick="decide({{ c.id }}, 'benign')" title="這個網站整站都不是盜版站，以後不再列出">整站都不是</button>
+  <div class="d-item" id="cand-{{ c.id }}">
+    <div class="d-main">
+      <div class="d-tags">
+        <span class="d-dom">{{ c.domain }}</span>
+        <span class="d-tag ink">{{ '站內搜尋' if c.source == 'site' else 'Google' }}</span>
+        {% if c.fp_code and c.fp_dist is not none and c.fp_dist <= 8 %}<span class="d-tag hit">縮圖對到 {{ c.fp_code }}・差 {{ c.fp_dist }}</span>{% endif %}
+      </div>
+      <span class="d-ttl">{{ c.title }}</span>
+      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
     </div>
-    <span class="ttl">{{ c.title }}</span>
-    <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
+    <div class="d-acts2">
+      <select id="cand-film-{{ c.id }}" data-default="{{ c.film_slug or '' }}" class="film-select" aria-label="哪部片"><option value="">哪部片</option></select>
+      <button class="b go" onclick="decide({{ c.id }}, 'confirm')">是盜版</button>
+      <button class="b" onclick="decide({{ c.id }}, 'reject')">不是</button>
+      <button class="b-link" onclick="decide({{ c.id }}, 'benign')" title="這個網站整站都不是盜版站，以後不再列出">整站都不是</button>
+    </div>
   </div>
   {% endfor %}
 
   {% for c in decide_cases %}
-  <div class="row {{ c.action.color }}">
-    <span class="dom">{{ c.domain }}</span>
-    <span class="film">{{ c.film_title or '' }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>
-    <span class="label">{{ c.action.label }}</span>
-    <div class="btns">
-      {% if c.pending_action %}
-      <button class="btn red" onclick="sendPending({{ c.id }}, this)">確認送出</button>
-      {% endif %}
+  <div class="d-item">
+    <div class="d-main">
+      <div class="d-tags">
+        <span class="d-dom">{{ c.domain }}</span>
+        <span class="d-tag warn">{{ c.action.label }}</span>
+        {% if c.film_title %}<span class="d-tag">{{ c.film_title }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>{% endif %}
+      </div>
+      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
+    </div>
+    <div class="d-acts2">
+      {% if c.pending_action %}<button class="b warn" onclick="sendPending({{ c.id }}, this)">確認送出</button>{% endif %}
       {% if c.action.label == 'X 表單待送出' %}
-      <button class="btn" onclick="fillTwitter({{ c.id }}, this)">開 X 表單</button>
-      <button class="btn ghost" onclick="setTwitterManual({{ c.id }})">已送出，輸入編號</button>
+      <button class="b go" onclick="fillTwitter({{ c.id }}, this)">開 X 表單</button>
+      <button class="b-link" onclick="setTwitterManual({{ c.id }})">已送出，輸入編號</button>
       {% endif %}
       {% if 'Google 拒絕' in c.action.label %}
-      <button class="btn" onclick="rejected({{ c.id }}, 'resend')">放回清單重送</button>
-      <button class="btn grey" onclick="rejected({{ c.id }}, 'drop')">不追了</button>
+      <button class="b go" onclick="rejected({{ c.id }}, 'resend')">放回清單重送</button>
+      <button class="b" onclick="rejected({{ c.id }}, 'drop')">不追了</button>
       {% endif %}
       {% if '補件' in c.action.label %}
-      <button class="btn green" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
-      <button class="btn grey" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
+      <button class="b go" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
+      <button class="b" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
       {% endif %}
     </div>
-    <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
   </div>
   {% endfor %}
-  {% if not candidates and not decide_cases %}<div class="empty">沒有要你決定的事。</div>{% endif %}
+  {% if not n_todo %}<p class="d-empty">沒有要你決定的事。</p>{% endif %}
+</section>
 
-  <!-- ② 本週要貼 -->
-  <h2>本週要貼 <span class="n">Google {{ google_groups|map(attribute='urls')|map('length')|sum }} 條・Bing {{ bing_groups|map(attribute='urls')|map('length')|sum }} 條</span></h2>
-  <div class="hint">Google 表單一張可以填多組（每部片一組，用「新增群組」）。每組貼三個欄位：著作說明、授權範例網址、侵權網址。送出後回來按「已送出」。Bing 同一份資料再貼一次。</div>
-
+<!-- ② 本週要貼 -->
+<section class="d-mod" id="paste">
+  <div class="d-strip {{ 'dark' if n_paste else 'go' }}">本週要貼 <span class="n">Google {{ google_groups|map(attribute='urls')|map('length')|sum }}・Bing {{ bing_groups|map(attribute='urls')|map('length')|sum }}</span></div>
+  {% if n_paste %}<p class="d-hint">表單一張可以填多組（每部片一組，用「新增群組」）。每組貼三欄：著作說明、授權範例網址、侵權網址。送出後回來按「已送出」。Bing 同一份資料再貼一次。</p>{% endif %}
   {% for engine, groups, form in [('google', google_groups, google_form), ('bing', bing_groups, bing_form)] %}
   {% if groups %}
-  <div class="engine">
+  <div class="d-eng">
     <b>{{ 'Google' if engine == 'google' else 'Bing' }}</b>
-    <a class="btn" href="{{ form }}" target="_blank" rel="noopener noreferrer">開 {{ 'Google' if engine == 'google' else 'Bing' }} 表單</a>
-    <button class="btn green" onclick="pasted('{{ engine }}', {{ groups|map(attribute='ids')|sum(start=[])|tojson }}, this)">全部已送出</button>
+    <a class="b ink" href="{{ form }}" target="_blank" rel="noopener noreferrer">開表單</a>
+    <button class="b go" onclick="pasted('{{ engine }}', {{ groups|map(attribute='ids')|sum(start=[])|tojson }}, this)">全部已送出</button>
   </div>
   {% for g in groups %}
-  <div class="group">
-    <div class="group-head">
-      <b>{{ g.title }}</b><span class="film">{{ g.urls|length }} 條</span>
-      <button class="btn ghost" onclick="pasted('{{ engine }}', {{ g.ids|tojson }}, this)">這組已送出</button>
-    </div>
-    <div class="field"><div class="field-label">著作說明 <button onclick="copyText(this)">複製</button></div><div class="field-value">{{ g.description }}</div></div>
-    <div class="field"><div class="field-label">授權範例網址 <button onclick="copyText(this)">複製</button></div><div class="field-value">{{ g.film_url }}</div></div>
-    <div class="field"><div class="field-label">侵權網址 <button onclick="copyText(this)">複製</button></div><div class="field-value">{{ g.urls|join('\n') }}</div></div>
+  <div class="d-group">
+    <div class="d-ghead"><b>{{ g.title }}</b><span class="d-tag">{{ g.urls|length }} 條</span>
+      <button class="b-link" onclick="pasted('{{ engine }}', {{ g.ids|tojson }}, this)">這組已送出</button></div>
+    <div class="d-field"><div class="d-flabel"><span class="d-k">著作說明</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.description }}</div></div>
+    <div class="d-field"><div class="d-flabel"><span class="d-k">授權範例網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.film_url }}</div></div>
+    <div class="d-field"><div class="d-flabel"><span class="d-k">侵權網址</span><button class="b sm" onclick="copyText(this)">複製</button></div><div class="d-fval">{{ g.urls|join('\n') }}</div></div>
   </div>
   {% endfor %}
   {% endif %}
   {% endfor %}
-  {% if not google_groups and not bing_groups %}<div class="empty">這週沒有要貼的。</div>{% endif %}
+  {% if not n_paste %}<p class="d-empty">這週沒有要貼的。</p>{% endif %}
+</section>
 
-  <!-- ③ 成績 -->
-  <h2>成績 <span class="n">{{ score_date or '' }}</span></h2>
-  <div class="hint">每部片在 Google 前 30 名裡還看得到幾個盜版（已知盜版站＋待確認候選）。目標是全部 0。</div>
+<!-- ③ 成績 -->
+<section class="d-mod">
+  <div class="d-strip go">成績：Google 前 30 名還看得到幾個盜版 <span class="n">{{ score_date or '' }}</span></div>
   {% if scores %}
-  <table>
+  <table class="d-table">
     <tr><th>作品</th><th class="num">這週</th><th class="num">上次</th></tr>
     {% for s in scores %}
     <tr><td>{{ s.title }}</td>
-      <td class="num {% if s.prev is not none and s.n > s.prev %}up{% elif s.prev is not none and s.n < s.prev %}down{% endif %}">{{ s.n }}</td>
-      <td class="num">{{ '' if s.prev is none else s.prev }}</td></tr>
+      <td class="num {% if s.prev is not none and s.n > s.prev %}up{% elif s.n == 0 %}zero{% endif %}">{{ s.n }}</td>
+      <td class="num prev">{{ '' if s.prev is none else s.prev }}</td></tr>
     {% endfor %}
   </table>
   {% else %}
-  <div class="empty">第一次巡查後會出現。</div>
+  <p class="d-empty">第一次 Google 巡查後會出現。目標是全部 0。</p>
   {% endif %}
+</section>
 
-  <!-- 其他（收起來） -->
-  <details>
-    <summary>手動新增網址</summary>
-    <div>
-      <div class="form-row">
-        <input type="url" id="url-input" placeholder="https://..." />
-        <select id="film-select" class="film-select"><option value="">（哪部片）</option></select>
-        <button class="btn" onclick="addCase()">建案</button>
-      </div>
-      <div style="margin-top:8px">
-        <textarea id="bulk-urls" rows="4" placeholder="或一次貼多條（每行一個，最多 20 條，同一部片）"></textarea>
-        <div class="form-row" style="margin-top:6px">
-          <select id="bulk-film-select" class="film-select"><option value="">（哪部片）</option></select>
-          <button class="btn" onclick="addBulk()">批次建案</button>
-        </div>
-      </div>
-      <div class="msg" id="add-msg"></div>
+<!-- 其他（收起來） -->
+<details class="d-mod d-fold" id="add">
+  <summary>手動新增網址</summary>
+  <div class="d-form2">
+    <div class="d-row2">
+      <input type="url" id="url-input" placeholder="https://..." />
+      <select id="film-select" class="film-select" aria-label="哪部片"><option value="">哪部片</option></select>
+      <button class="b go" onclick="addCase()">建案</button>
     </div>
-  </details>
-
-  <details>
-    <summary>處理中<span class="n">{{ in_progress|length }}</span></summary>
-    <div>
-      {% for c in in_progress %}
-      <div class="row {{ c.action.color }}">
-        <span class="dom">{{ c.domain }}</span>
-        <span class="film">{{ c.film_title or '' }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>
-        <span class="label">{{ c.action.label }}</span>
-        <div class="btns">
-          <button class="btn ghost" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
-          <button class="btn ghost" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
-        </div>
-        <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
-      </div>
-      {% else %}<div class="empty">無</div>{% endfor %}
+    <textarea id="bulk-urls" rows="4" placeholder="或一次貼多條（每行一個，最多 20 條，同一部片）"></textarea>
+    <div class="d-row2">
+      <select id="bulk-film-select" class="film-select" aria-label="哪部片"><option value="">哪部片</option></select>
+      <button class="b go" onclick="addBulk()">批次建案</button>
     </div>
-  </details>
+    <div class="d-msg" id="add-msg"></div>
+  </div>
+</details>
 
-  <details>
-    <summary>完成<span class="n">{{ done|length }}</span></summary>
-    <div>
-      {% for c in done %}
-      <div class="row {{ c.action.color }}">
-        <span class="dom">{{ c.domain }}</span>
-        <span class="film">{{ c.film_title or '' }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>
-        <span class="label">{{ c.action.label }}</span>
-        <div class="btns"><button class="btn ghost" onclick="reopenCase({{ c.id }}, this)" title="網址又出現了">重開</button></div>
-        <a class="url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
-      </div>
-      {% else %}<div class="empty">無</div>{% endfor %}
+<details class="d-mod d-fold">
+  <summary>處理中 <span class="n">{{ in_progress|length }}</span></summary>
+  {% for c in in_progress %}
+  <div class="d-item">
+    <div class="d-main">
+      <div class="d-tags"><span class="d-dom">{{ c.domain }}</span><span class="d-tag">{{ c.action.label }}</span>
+        {% if c.film_title %}<span class="d-tag">{{ c.film_title }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>{% endif %}</div>
+      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
     </div>
-  </details>
-
-  <details>
-    <summary>站政策<span class="n">{{ sites|length }}</span></summary>
-    <div>
-      <div class="hint">寄信＝主機商收信會處理；只送搜尋引擎＝寄了沒用；不是盜版站＝巡查不再列出。系統每週依結果自動調整，你改過的就不再自動改。</div>
-      <table>
-        <tr><th>網站</th><th>政策</th><th>理由</th></tr>
-        {% for s in sites %}
-        <tr><td>{{ s.domain }}</td>
-          <td><select onchange="setPolicy('{{ s.domain }}', this.value)">
-            {% for v, l in [('email','寄信'),('search_only','只送搜尋引擎'),('benign','不是盜版站')] %}
-            <option value="{{ v }}" {% if s.policy == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
-          </select></td>
-          <td class="film">{{ s.reason or '' }}{% if not s.auto %}（你設的）{% endif %}</td></tr>
-        {% endfor %}
-      </table>
+    <div class="d-acts2">
+      <button class="b sm" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
+      <button class="b-link" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
     </div>
-  </details>
+  </div>
+  {% else %}<p class="d-empty">無</p>{% endfor %}
+</details>
 
-</div>
-<div class="toast" id="toast"></div>
+<details class="d-mod d-fold">
+  <summary>完成 <span class="n">{{ done|length }}</span></summary>
+  {% for c in done %}
+  <div class="d-item">
+    <div class="d-main">
+      <div class="d-tags"><span class="d-dom">{{ c.domain }}</span><span class="d-tag {{ 'hit' if c.action.color == 'green' else '' }}">{{ c.action.label }}</span>
+        {% if c.film_title %}<span class="d-tag">{{ c.film_title }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>{% endif %}</div>
+      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
+    </div>
+    <div class="d-acts2"><button class="b-link" onclick="reopenCase({{ c.id }}, this)" title="網址又出現了">重開</button></div>
+  </div>
+  {% else %}<p class="d-empty">無</p>{% endfor %}
+</details>
+
+<details class="d-mod d-fold">
+  <summary>站政策 <span class="n">{{ sites|length }}</span></summary>
+  <p class="d-hint">寄信＝主機商收信會處理；只送搜尋引擎＝寄了沒用；不是盜版站＝巡查不再列出。系統每週依結果自動調整，你改過的就不再自動改。</p>
+  <table class="d-table">
+    <tr><th>網站</th><th>政策</th><th>理由</th></tr>
+    {% for s in sites %}
+    <tr><td>{{ s.domain }}</td>
+      <td><select onchange="setPolicy('{{ s.domain }}', this.value)" aria-label="{{ s.domain }} 政策">
+        {% for val, l in [('email','寄信'),('search_only','只送搜尋引擎'),('benign','不是盜版站')] %}
+        <option value="{{ val }}" {% if s.policy == val %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></td>
+      <td class="d-dim">{{ s.reason or '' }}{% if not s.auto %}（你設的）{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+
+</main>
+<div class="d-toast" id="toast" hidden></div>
 
 <script>
 let _films = [];
-function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.style.display = "block"; setTimeout(() => el.style.display = "none", 1800); }
+function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.hidden = false; setTimeout(() => el.hidden = true, 1800); }
+function openAdd() { const d = document.getElementById("add"); d.open = true; d.scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("url-input").focus(), 300); }
 async function post(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   let d = {}; try { d = await r.json(); } catch (e) {}
@@ -279,7 +250,7 @@ async function setStatus(id, status) {
   await fetch(`/update/${id}`, { method: "POST", body: fd }); location.reload();
 }
 function copyText(btn) {
-  const text = btn.closest(".field").querySelector(".field-value").textContent;
+  const text = btn.closest(".d-field").querySelector(".d-fval").textContent;
   navigator.clipboard.writeText(text).then(() => { btn.textContent = "已複製"; setTimeout(() => btn.textContent = "複製", 1200); });
 }
 

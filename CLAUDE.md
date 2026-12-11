@@ -1,4 +1,4 @@
-# JAOfilm DMCA Tool — CLAUDE.md
+# JAOfilm DMCA Tool：CLAUDE.md
 
 ## 專案概要
 
@@ -26,7 +26,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | 建案時 | 查主機 → 站政策是「寄信」才寄主機商／CF；X 走線上表單；其餘標「待貼 Google／Bing」 |
 | 每小時 | monitor.py 掃 DMCA 回信；Google 移除信＝結案「搜尋已清除」（網頁也掉＝已下架），拒絕信＝列給你 |
 | 每 8 小時 | 需要你的新案件才傳 Telegram（`logs/.human_notified.json`） |
-| 每週一 10:00 | `weekly()`：重算站政策 → ping 已送網址 → `discover.py` 查 Google（DataForSEO、safe=off）→ 候選＋成績＋搜尋側結案 → Telegram 摘要。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
+| 每週一 10:00 | `weekly()`：重算站政策 → ping 已送網址 → `discover.py` 查 Google（DataForSEO、safe=off；沒設就跳過）→ WORK_MAIN 有接上就補縮圖參考庫（新輸出的檔）→ 站內巡查＋縮圖比對 → 候選＋成績＋搜尋側結案 → Telegram 摘要。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
 
 站政策（`sites` 表）：`email`＝主機商有回應、`search_only`＝寄 30 天沒下架、`benign`＝不是盜版站。`auto=1` 每週依結果重算，介面改過的 `auto=0` 不動。
 結案：貼 Google 14 天後連續兩週查不到、送出滿 30 天 → `closed`（搜尋已清除）。巡查有錯誤時不判斷。
@@ -38,7 +38,9 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | `app.py` | **Flask Dashboard**（port 5002，主入口）|
 | `templates/index.html` | Dashboard UI（要你決定／本週要貼／成績）|
 | `filing.py` | 建案＋站政策（`file_case`、`relearn_policies`），儀表板與巡查都走這裡 |
-| `discover.py` | 每週 Google 巡查（DataForSEO）→ 候選、成績、搜尋側結案；`--dry-run` 只印查詢 |
+| `discover.py` | 每週 Google 巡查（DataForSEO）→ 候選、成績、搜尋側結案；再跑站內巡查；`--dry-run` 只印查詢 |
+| `sitecrawl.py` | 已知盜版站站內搜尋（`SITE_SEARCH`，不用 API、不登入）；標題像 JAOfilm 的列候選 |
+| `fingerprint.py` | 縮圖 pHash：`build` 從 WORK_MAIN 各作品輸出資料夾每秒 4 格建參考庫（`fingerprints.db`，只補新檔）；站內搜尋結果的縮圖對到母檔（≤8 位元）也列候選 |
 | `STRATEGY.md` | 策略 v1 與實作進度 |
 | `main.py` | 舊 CLI（調查 + 生成 notice），儀表板不再用 |
 | `mailer.py` | Email 批次寄出（含 `--auto-send` 全自動模式）|
@@ -168,5 +170,5 @@ JAO_ANTHROPIC_API_KEY=<備用>
 
 ## 尚未建立
 
-- 站內巡查、縮圖比對（見 `STRATEGY.md` 實作進度）
+- 手機確認（見 `STRATEGY.md` 實作進度）
 - **自動回覆**：設計決策保持人工確認，避免發出錯誤法律聲明

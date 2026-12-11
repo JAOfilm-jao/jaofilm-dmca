@@ -12,3 +12,4 @@ logs/
 /tmp/
 films.cache.json
 backups/
+fingerprints.lock
