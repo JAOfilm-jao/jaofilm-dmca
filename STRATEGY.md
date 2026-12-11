@@ -2,7 +2,7 @@
 
 Claude 擬草案 → 與 Gemini 4 Carbon（開 Google 搜尋查證）討論兩輪 → Claude 查證後整合 → Wilson 選 B（2026-12-11）。實作狀態見最後「實作進度」。
 
-<!-- next 15m 確認 v2 u1 @工具 :: Duet 試跑盜版搜尋 :: 記下 Claude 額度用量，把 STRATEGY.md「Duet 試跑」那段的提示詞整段貼給 Duet，跑完再看一次額度，把 Duet 的結果貼回 Claude Code 說「Duet 結果」，Claude 會比對準不準 -->
+<!-- next 2m 確認 v2 u1 @工具 :: Duet 兩分鐘快速檢查 :: 在 Duet 問「用網路搜尋 JAOfilm 和 jaofilm.com，列出你找到的網址」；連官網都找不到就不用跑完整試跑（Claude 自己的搜尋預試就是這樣），把結果跟 Claude 說一聲 -->
 
 ## 現況（資料）
 
@@ -129,6 +129,13 @@ Claude 反駁、Gemini 同意修正的：
 - 結論三選一：Duet 每週跑（夠準、額度可接受）、改開 DataForSEO、Google 這一路不做。
 
 安全：Duet 只看搜尋結果、不打開盜版網頁、不接寄信的信箱；結果由 Wilson 貼回，系統照常要他按「是盜版」才建案。
+
+### Claude 搜尋工具預試（2026-12-11）
+
+同一份提示詞先用 Claude Code 自己的網路搜尋跑了 9 組（JAOfilm、人良土兀、JAOfilm full video、JAOfilm 下載、The Boys JAOfilm、JAOfilm No.6、JAOfilm TheBoys No.10、jaofilm.com、JAOfilm The Watcher）：
+- 結果 0 個盜版網址，連 jaofilm.com 官網、X 帳號都沒出現；回來的全是同名的一般電影、影展頁。
+- 判斷：這套搜尋的索引整個不收成人網站，不是「過濾一部分」，所以拿來找盜版沒有用。
+- Duet 也是 Claude，很可能用同一類搜尋；先做兩分鐘快速檢查（問它搜 jaofilm.com），找不到官網就不用跑下面的完整試跑。
 
 ### 給 Duet 的提示詞（整段複製）
 
