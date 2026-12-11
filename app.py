@@ -170,7 +170,7 @@ def films_data():
 
 GOOGLE_FORM = "https://reportcontent.google.com/forms/dmca_search"
 CATALOG_URL = "https://jaofilm.com/films/"
-BING_FORM   = "https://www.microsoft.com/en-us/concern/dmca"
+BING_FORM = "https://www.bing.com/webmaster/tools/contentremovalform/ShowContentRemovalForm"   # 不用登入的那一頁（2026-12-11）
 
 
 def _films_by(key):

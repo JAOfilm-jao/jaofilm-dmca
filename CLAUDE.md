@@ -131,7 +131,7 @@ bash open_chrome_debug.sh   # 開啟獨立 Chrome
 
 ### Google DMCA 表單
 
-2026-12-11 起不自動填表（Playwright 跟著 Google 改版一直壞）。表單：`https://reportcontent.google.com/forms/dmca_search`，每部片一組（著作說明、授權範例網址、侵權網址），官方建議一張 10 到 100 條。Bing：`https://www.microsoft.com/en-us/concern/dmca`。
+2026-12-11 起不自動填表（Playwright 跟著 Google 改版一直壞）。表單：`https://reportcontent.google.com/forms/dmca_search`，每部片一組（著作說明、授權範例網址、侵權網址），官方建議一張 10 到 100 條。Bing：`https://www.bing.com/webmaster/tools/contentremovalform/ShowContentRemovalForm`（不用登入；Bing 規定一部作品一張）。
 
 ### monitor.py 分類邏輯
 
