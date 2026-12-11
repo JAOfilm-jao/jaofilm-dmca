@@ -3,7 +3,6 @@
 Claude 擬草案 → 與 Gemini 4 Carbon（開 Google 搜尋查證）討論兩輪 → Claude 查證後整合 → Wilson 選 B（2026-12-11）。實作狀態見最後「實作進度」。
 
 <!-- next 10m 確認 v2 u1 @工具 :: 開 DataForSEO 帳號 :: 到 https://app.dataforseo.com/register 註冊並儲值最低額度，然後跟 Claude 說「DMCA 帳號好了」，Claude 會跳出輸入框讓你貼帳密 -->
-<!-- next 10m 確認 v2 u0 @工具 :: Google 處理結果信轉寄 :: 在 jaochihwei@gmail.com 設篩選：寄件者 removals@google.com 轉寄到 jao@jaofilm.com（跟 X 的轉寄同一種做法），DMCA 工具才收得到 Google 移除或拒絕的通知 -->
 
 ## 現況（資料）
 
@@ -107,7 +106,7 @@ Claude 反駁、Gemini 同意修正的：
 - 22 件舊案：已標「6 月已送 Google」，Bing 沒送過，這週清單一次補上（58 條）；等巡查接上後依結案規則處理。
 - 介面三塊：要你決定／本週要貼／成績；其他收起來（手動新增、處理中、完成、站政策）。
 
-等 Wilson：DataForSEO 帳號（巡查才會動）、Google 處理結果信轉寄、第一次貼清單。
+等 Wilson：DataForSEO 帳號（巡查才會動）、第一次貼清單。Google 處理結果信本來就寄到 jao@jaofilm.com（表單聯絡信箱），不用轉寄（2026-12-11 查證）。
 
 第二輪（2026-12-11 同日）：
 - 站內巡查 `sitecrawl.py`：9 個盜版站的站內搜尋（igay69、4gay、gayvd、gaydudesfucking、gayck、2bgay、gayvids、gayhub、pornone），每週跟 Google 巡查一起跑，不用 API。boyfriendtv、gayforit、gaymaletube 擋機器人（403），只能靠 Google 那一路。

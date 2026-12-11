@@ -104,7 +104,7 @@
 <!-- ② 本週要貼 -->
 <section class="d-mod" id="paste">
   <div class="d-strip {{ 'dark' if n_paste else 'go' }}">本週要貼 <span class="n">Google {{ google_groups|map(attribute='urls')|map('length')|sum }}・Bing {{ bing_groups|map(attribute='urls')|map('length')|sum }}</span></div>
-  {% if n_paste %}<p class="d-hint">表單一張可以填多組（每部片一組，用「新增群組」）。每組貼三欄：著作說明、授權範例網址、侵權網址。送出後回來按「已送出」。Bing 同一份資料再貼一次。</p>{% endif %}
+  {% if n_paste %}<p class="d-hint">表單一張可以填多組（每部片一組，用「新增群組」）。每組貼三欄：著作說明、授權範例網址、侵權網址。聯絡信箱填 jao@jaofilm.com（Google 的處理結果信會寄到那裡，系統自動讀）。送出後回來按「已送出」。Bing 同一份資料再貼一次。</p>{% endif %}
   {% for engine, groups, form in [('google', google_groups, google_form), ('bing', bing_groups, bing_form)] %}
   {% if groups %}
   <div class="d-eng">
