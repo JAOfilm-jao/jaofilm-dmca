@@ -37,9 +37,8 @@
   {% else %}
   <div class="clear"><span class="d-k">要你處理</span><span class="d-txt">沒有，都好了</span></div>
   {% endif %}
-  <div><span class="d-k">已下架</span><b class="d-num">{{ totals.removed }}</b></div>
-  <div><span class="d-k">搜尋已清除</span><b class="d-num">{{ totals.closed }}</b></div>
-  <div><span class="d-k">處理中</span><b class="d-num">{{ totals.open }}</b></div>
+  <a href="#links"><span class="d-k">已解決</span><b class="d-num">{{ counts.done }}</b></a>
+  <a href="#links"><span class="d-k">自動進行中</span><b class="d-num">{{ counts.auto }}</b></a>
 </section>
 
 {% if not serp_ready %}
@@ -100,22 +99,10 @@
   {% if not n_todo %}<p class="d-empty">沒有要你決定的事。</p>{% endif %}
 </section>
 
-<!-- ② 搜尋引擎下架：工具自己送、自己追；只有登入或送不出去才要你 -->
+<!-- ② 搜尋引擎：只有 Google 登入過期或自動送失敗才出現 -->
+{% if n_paste %}
 <section class="d-mod" id="paste">
-  <div class="d-strip {{ 'urgent' if n_paste else 'go' }}">搜尋引擎下架 <span class="n">{{ '要你處理 ' ~ n_paste if n_paste else '自動進行中' }}</span></div>
-  <table class="d-table">
-    <thead><tr><th></th><th>待送</th><th>已送等結果</th><th>核准</th><th>放棄</th></tr></thead>
-    <tbody>
-    {% for e, name in [('google', 'Google'), ('bing', 'Bing')] %}
-    <tr><td><b>{{ name }}</b></td>
-      <td>{{ search[e].get('queued', 0) }}</td>
-      <td>{{ search[e].get('sent', 0) }}{% if e == 'google' and overdue %}（{{ overdue }} 條超過 30 天沒回）{% endif %}</td>
-      <td>{{ search[e].get('approved', 0) }}</td>
-      <td>{{ search[e].get('gave_up', 0) }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  <p class="d-hint">每週一自動：Bing 程式直接填表、開案件頁看結果；Google 用專用瀏覽器送出，每週讀 Google 報表記錄頁逐條更新結果（回信也會讀）；被拒換說法重送一次，再拒就放棄。</p>
+  <div class="d-strip urgent">搜尋引擎要你處理 <span class="n">{{ n_paste }}</span></div>
   {% if g_login %}
   <div class="d-alert">Google 要登入一次才能自動送、自動查結果：按下面的按鈕會開一個專用的 Chrome，登入送 DMCA 用的 Google 帳號，登入完把那個視窗關掉就好。
     <button class="b go" onclick="googleLogin(this)">開 Google 登入視窗</button></div>
@@ -140,8 +127,49 @@
   {% endif %}
   {% endfor %}
 </section>
+{% endif %}
 
-<!-- ③ 成績 -->
+
+<!-- ③ 每條盜版連結一張卡：網頁本身／Google／Bing 三格，各自走到哪、下一步哪天（progress.py） -->
+<section class="d-mod" id="links">
+  <div class="d-strip">每條連結的進度 <span class="n">要你 {{ counts.me }}・自動 {{ counts.auto }}・已解決 {{ counts.done }}</span></div>
+  <p class="d-hint">網頁本身＝寄給主機商、平台或 Cloudflare 讓網頁消失（寄給誰工具自己決定）；Google、Bing＝讓搜尋結果消失。點卡片看完整經過。</p>
+  <div class="lk-legend"><span class="st ok">做完</span><span class="st now">自動在等</span><span class="st me">要你</span><span class="st todo">還沒到</span></div>
+  {% macro link_card(c) %}
+  <details class="lk lk-{{ c.overall }}">
+    <summary>
+      <div class="lk-head"><b>{{ c.domain }}</b><span class="d-dim">{{ c.film }}・案 {{ c.id }}</span>
+        <span class="lk-badge">{{ {'me': '要你', 'auto': '自動進行中', 'done': '已解決'}[c.overall] }}</span></div>
+      {% for name, l in c.lanes %}
+      <div class="lk-row"><span class="lk-lane">{{ name }}</span>
+        <span class="lk-steps">{% for label, st in l.steps %}{% if not loop.first %}<span class="lk-arr">→</span>{% endif %}<span class="st {{ st }}">{{ label }}</span>{% endfor %}</span>
+        <span class="lk-next">{{ l.next }}</span></div>
+      {% endfor %}
+    </summary>
+    <div class="lk-body">
+      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
+      <ol class="lk-tl">
+        {% for e in c.events %}<li><span class="lk-day">{{ e.day[5:].replace('-', '/') }}</span><span class="lk-ln">{{ {'page': '網頁', 'google': 'Google', 'bing': 'Bing'}.get(e.lane, '') }}</span>{{ e.text }}</li>
+        {% else %}<li class="d-dim">還沒有紀錄</li>{% endfor %}
+      </ol>
+      <div class="d-acts2">
+        {% if c.overall == 'done' %}<button class="b-link" onclick="reopenCase({{ c.id }}, this)" title="網址又出現了">重開</button>
+        {% else %}<button class="b sm" onclick="setStatus({{ c.id }}, 'removed')">我確認已下架</button>
+        <button class="b-link" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>{% endif %}
+      </div>
+    </div>
+  </details>
+  {% endmacro %}
+  {% for c in cards if c.overall != 'done' %}{{ link_card(c) }}{% else %}<p class="d-empty">沒有進行中的。</p>{% endfor %}
+  {% if counts.done %}
+  <details class="lk-donebox">
+    <summary>已解決 {{ counts.done }} 條</summary>
+    {% for c in cards if c.overall == 'done' %}{{ link_card(c) }}{% endfor %}
+  </details>
+  {% endif %}
+</section>
+
+<!-- ④ 成績 -->
 <section class="d-mod">
   <div class="d-strip go">成績：Google 前 30 名還看得到幾個盜版 <span class="n">{{ score_date or '' }}</span></div>
   {% if scores %}
@@ -174,37 +202,6 @@
     </div>
     <div class="d-msg" id="add-msg"></div>
   </div>
-</details>
-
-<details class="d-mod d-fold">
-  <summary>處理中 <span class="n">{{ in_progress|length }}</span></summary>
-  {% for c in in_progress %}
-  <div class="d-item">
-    <div class="d-main">
-      <div class="d-tags"><span class="d-dom">{{ c.domain }}</span><span class="d-tag">{{ c.action.label }}</span>
-        {% if c.film_title %}<span class="d-tag">{{ c.film_title }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>{% endif %}</div>
-      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
-    </div>
-    <div class="d-acts2">
-      <button class="b sm" onclick="setStatus({{ c.id }}, 'removed')">已下架</button>
-      <button class="b-link" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>
-    </div>
-  </div>
-  {% else %}<p class="d-empty">無</p>{% endfor %}
-</details>
-
-<details class="d-mod d-fold">
-  <summary>完成 <span class="n">{{ done|length }}</span></summary>
-  {% for c in done %}
-  <div class="d-item">
-    <div class="d-main">
-      <div class="d-tags"><span class="d-dom">{{ c.domain }}</span><span class="d-tag {{ 'hit' if c.action.color == 'green' else '' }}">{{ c.action.label }}</span>
-        {% if c.film_title %}<span class="d-tag">{{ c.film_title }}{% if c.is_batch %}・{{ c.batch_cases|length }} 條{% endif %}</span>{% endif %}</div>
-      <a class="d-url" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.url }}</a>
-    </div>
-    <div class="d-acts2"><button class="b-link" onclick="reopenCase({{ c.id }}, this)" title="網址又出現了">重開</button></div>
-  </div>
-  {% else %}<p class="d-empty">無</p>{% endfor %}
 </details>
 
 <details class="d-mod d-fold">

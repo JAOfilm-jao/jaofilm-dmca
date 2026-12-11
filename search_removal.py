@@ -58,14 +58,38 @@ def rows(engine=None, states=None):
     return [dict(r) for r in tracker.query(sql + " ORDER BY id", args)]
 
 
+STATE_TEXT = {"queued": "排入待送", "sent": "已送出", "approved": "已核准", "rejected": "被拒",
+              "gave_up": "被拒兩次，放棄", "gone": "網頁已不在，不用送"}
+
+
+def url_tag(case_id, url):
+    """同一案有好幾條網址時，時間軸每行前面標是哪條（例：「…/videos/665 」）"""
+    rows_ = tracker.query("SELECT extra_urls FROM cases WHERE id=?", (case_id,))
+    if not rows_ or not tracker.get_all_urls({"url": url, "extra_urls": rows_[0]["extra_urls"]})[1:]:
+        return ""
+    from urllib.parse import urlparse
+    parts = [x for x in urlparse(url).path.split("/") if x]
+    return "…/" + "/".join(parts[:2])[:28] + " "
+
+
+def _event_for(row, text, day=None):
+    tracker.add_event(row["case_id"], row["engine"], url_tag(row["case_id"], row["url"]) + text, day)
+
+
 def _set(ids, **fields):
     if not ids:
         return
     fields.setdefault("state_date", date.today().isoformat())
     cols = ", ".join(f"{k}=?" for k in fields)
     with tracker._conn() as conn:
+        before = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM filings WHERE id IN ({','.join('?' * len(ids))})", list(ids))}
         for i in ids:
             conn.execute(f"UPDATE filings SET {cols} WHERE id=?", (*fields.values(), i))
+    st = fields.get("state")
+    for i, r in before.items():                   # 狀態有變才進時間軸
+        if st and r["state"] != st:
+            _event_for(r, fields.get("note") or STATE_TEXT.get(st, st))
 
 
 def _clean(u):
@@ -152,10 +176,15 @@ def groups(engine, states=("queued",)):
 
 def mark_sent(ids, ticket=None, when=None):
     with tracker._conn() as conn:
+        before = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM filings WHERE id IN ({','.join('?' * len(ids))})", list(ids))} if ids else {}
         for i in ids:
             conn.execute("UPDATE filings SET state='sent', ticket=?, sent_date=?, state_date=?, "
                          "attempts=attempts+1, last_error=NULL WHERE id=?",
                          (ticket, when or date.today().isoformat(), date.today().isoformat(), i))
+    for r in before.values():
+        what = "換說法重送" if r["attempts"] else "送出"
+        _event_for(r, f"{what}{'（編號 ' + ticket + '）' if ticket else ''}", when)
 
 
 # ── 結果 ─────────────────────────────────────────────────────────────────────

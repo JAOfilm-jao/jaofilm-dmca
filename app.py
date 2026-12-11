@@ -23,6 +23,7 @@ from investigate import investigate
 import filing
 import discover
 import search_removal as sr
+import progress
 import sitecrawl
 from config import LEGITIMATE_SOURCES
 
@@ -217,8 +218,7 @@ def index():
     decide_cases = [c for c in cases if c["action"]["type"] == "human"]
     candidates = [dict(r) for r in tracker.query(
         "SELECT * FROM candidates WHERE status='new' ORDER BY film_title IS NULL, film_title, domain, rank")]
-    in_progress = [c for c in cases if c["action"]["type"] in ("auto", "paste")]
-    done = [c for c in cases if c["action"]["type"] == "done"]
+    link_cards, link_counts = progress.cards(human=lambda c: next_action(c)["type"] == "human")
     scores, score_date = score_rows()
     totals = {
         "removed": sum(1 for r in flat if r["status"] == "removed"),
@@ -238,7 +238,7 @@ def index():
         overdue=len(sr.google_overdue()), google_status=_google_status(),
         google_form=GOOGLE_FORM, bing_form=BING_FORM,
         scores=scores, score_date=score_date, totals=totals, last_run=last_run,
-        in_progress=in_progress, done=done,
+        cards=link_cards, counts=link_counts,
         sites=[dict(r) for r in tracker.query("SELECT * FROM sites ORDER BY policy, domain")],
         serp_ready=bool(discover.load_env().get("DATAFORSEO_LOGIN")),
     )
@@ -608,6 +608,7 @@ def check_all():
     """ping 所有 submitted 案件的全部 URL（主 URL + extra_urls）。每週排程跑。"""
     rows = tracker.list_all()
     results = []
+    prev = tracker.url_verdicts()               # 只有狀態變了才進時間軸，每週照舊的不洗版
 
     for r in rows:
         if r["status"] not in ("submitted", "pending"):
@@ -636,6 +637,9 @@ def check_all():
         # 主 URL 決定整體 verdict（其餘 URL 僅統計）
         primary_code    = next((code for u, code, v, lbl in url_results if u == r["url"]), -9)
         verdict, label  = _code_to_verdict(primary_code)
+        if verdict != "removed" and prev.get(r["url"]) != verdict:
+            tracker.add_event(r["id"], "page", {"up": "每週檢查：網頁還在",
+                                                "unknown": "每週檢查：無法確認（網站擋自動檢查）"}.get(verdict, label))
 
         n_total = len(url_results)
         n_down  = sum(1 for _, _, v, _ in url_results if v == "removed")
@@ -731,7 +735,8 @@ def weekly():
     """每週一，全自動（12-11 流程重做）：
     找（巡站＋縮圖，明顯的直接成案）→ 查已送網址 → 追結果（Bing 案件頁；Google 回信由每小時 monitor 讀）
     → 被拒換說法重送一次 → 送 Bing（程式填）→ 送 Google（專用瀏覽器，要登入）→ Telegram 只講結果。"""
-    before = sr.summary()
+    start_id = max((e["id"] for e in tracker.events()), default=0)   # 這次跑之前最後一筆，之後的才算「這週有變化」
+    _, counts0 = progress.cards()
     changes = filing.relearn_policies()
     try:
         import fingerprint
@@ -762,30 +767,16 @@ def weekly():
     overdue = len(sr.google_overdue())
     GOOGLE_STATUS.parent.mkdir(exist_ok=True)
     GOOGLE_STATUS.write_text(json.dumps({"date": date.today().isoformat(), **google}, ensure_ascii=False))
-    after = sr.summary()
-
-    def delta(e, st):
-        return after[e].get(st, 0) - before[e].get(st, 0)
-    parts = []
-    if r.get("auto_filed"):
-        parts.append(f"自動成案 {r['auto_filed']} 件")
-    if r.get("new_candidates"):
-        parts.append(f"{r['new_candidates']} 個對不上的候選要你看")
-    if bing.get("sent"):
-        parts.append(f"Bing 送出 {bing['sent']} 張")
-    if google.get("sent"):
-        parts.append(f"Google 送出 {google['sent']} 張")
-    for e, name in (("google", "Google"), ("bing", "Bing")):
-        if delta(e, "approved") > 0:
-            parts.append(f"{name} 核准 {delta(e, 'approved')} 條")
-    if resent:
-        parts.append(f"被拒 {resent} 條已換說法重送")
-    if gave_up:
-        parts.append(f"{gave_up} 條被拒兩次，放棄")
-    if pings.get("confirmed"):
-        parts.append(f"{pings['confirmed']} 件確認下架")
-    if changes:
-        parts.append("站政策變動：" + "、".join(f"{d}→{n}" for d, o, n, w in changes))
+    # 週報跟儀表板同一套說法（12-11）：三個數字 → 有變化的連結各一行 → 要你處理的事
+    cards1, counts1 = progress.cards(human=lambda c: next_action(c)["type"] == "human")
+    by_case = {}
+    for e in tracker.events(after_id=start_id):
+        by_case.setdefault(e["case_id"], []).append(e)
+    name = {c["id"]: f"{c['domain']} {c['film']}".strip() for c in cards1}
+    lane_name = {"page": "網頁", "google": "Google", "bing": "Bing"}
+    lines = [f"・{name.get(cid, f'案 {cid}')}：" + "；".join(
+        (e["text"] if lane_name.get(e["lane"], "") in e["text"] else f"{lane_name.get(e['lane'], '')} {e['text']}").strip()
+        for e in evs[-3:]) for cid, evs in by_case.items()]
     need = []                       # 只有這些要 Wilson 動手
     gst = google.get("status")
     if gst == "login_needed":
@@ -798,9 +789,10 @@ def weekly():
         need.append("Google 專用 Chrome 開不起來（可能有視窗開著），這次沒送")
     if overdue:
         need.append(f"Google {overdue} 條送出超過 30 天，報表記錄頁還沒結果")
-    ck = google.get("checked") or {}
-    if ck.get("refile"):
-        parts.append(f"Google {ck['refile']} 條當初填錯網址，已重送")
+    if r.get("new_candidates"):
+        need.append(f"{r['new_candidates']} 個對不上片名的候選要你看是不是盜版")
+    if counts1["me"]:
+        need.append(f"{counts1['me']} 條連結卡在要你決定")
     if bing.get("failed"):
         need.append(f"Bing {bing['failed']} 張送不出去（{bing['errors'][0][:80]}）")
     if r.get("errors"):
@@ -808,12 +800,19 @@ def weekly():
     if r.get("site_errors") and len(r["site_errors"]) >= 2 * len(sitecrawl.SITE_SEARCH):
         need.append("站內巡查全部失敗（logs/discover.log）")
     need += errs
-    if parts or need:
-        msg = "；".join(parts) or "這週沒有新進度"
+    d = counts1["done"] - counts0["done"]
+    head = (f"已解決 {counts1['done']}{f'（+{d}）' if d > 0 else ''}・自動進行中 {counts1['auto']}"
+            f"・要你處理 {len(need)}")
+    if lines or need:
+        msg = head
+        if lines:
+            msg += "\n這週有變化：\n" + "\n".join(lines[:10])
+            if len(lines) > 10:
+                msg += f"\n還有 {len(lines) - 10} 條，看儀表板"
         if need:
-            msg += "。\n要你處理：" + "；".join(need)
-        _notify("JAOfilm DMCA 週報", msg + "。localhost:5002", phone="warn" if need else "info")
-    print(f"[weekly] {parts} need={need}")
+            msg += "\n要你處理：\n" + "\n".join(f"・{x}" for x in need)
+        _notify("JAOfilm DMCA 週報", msg + "\nlocalhost:5002", phone="warn" if need else "info")
+    print(f"[weekly] {head} lines={len(lines)} need={need}")
 
 
 if __name__ == "__main__":

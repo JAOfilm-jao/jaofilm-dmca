@@ -14,9 +14,14 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 
 原則：每條盜版網址從找到到結案都由工具自己追，Wilson 只在「Google 登入過期」「自動送失敗」「對不上的候選」時被叫。
 儀表板 `http://localhost:5002` 由上往下：
-1. **要你決定**：只剩對不上片名、或不在已知盜版站的候選；X 表單、主機商補件。
-2. **搜尋引擎下架**：Google／Bing 各自的待送、已送等結果、核准、放棄條數。要你處理時才出現：Google 登入按鈕、Bing 送不出去的清單、Google 代填清單（自動填表接上之前）。
-3. **成績**：每部片在 Google 前 30 名還看得到幾個盜版，目標 0。
+1. **狀態列**：要你處理／已解決／自動進行中。
+2. **要你決定**：對不上片名或不在已知盜版站的候選；X 表單、主機商補件。
+3. **搜尋引擎要你處理**：只有 Google 登入過期、要人工驗證、自動送失敗時才出現（含代填清單）。
+4. **每條連結的進度**（12-11，`progress.py`）：每個案件一張卡，固定三格「網頁本身／Google／Bing」，各自的步驟（綠＝做完、框＝自動在等、橘＝要你、灰＝還沒到）和「下一步、哪天」；點開是時間軸。要你的排最上面，已解決的收在最下面。
+5. **成績**：每部片在 Google 前 30 名還看得到幾個盜版，目標 0。
+
+時間軸 `events` 表（`tracker.add_event`）：案件備註會被覆蓋，處理經過只靠這張表。會寫入的地方：`tracker.update`（建案、寄信、下架、不追）、`search_removal._set`（Google／Bing 狀態變動）與 `mark_sent`（送出、重送）、`check_all`（網頁檢查結果有變才記）。同一案有多條網址時，每行前面標 `…/videos/665` 這種短網址。`progress.backfill()` 從舊資料補（可重跑，不會重複）。
+跟 Wilson 回報也用卡片的說法：幾條已解決、幾條自動進行中、幾條要你處理，有變化的連結各一行；不要一下主機商一下 Cloudflare 地講。週報（`weekly()`）同一個格式。
 
 ## 自動執行的事
 
@@ -25,7 +30,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 | 建案時 | 查主機 → 站政策是「寄信」才寄主機商／CF；X 走線上表單；其餘標待送搜尋引擎 |
 | 每小時 | monitor.py 掃 DMCA 回信（不限天數、翻完所有頁）；Google 回信用 `search_removal.parse_google_reply` 拆「核准」「不處理」兩段，逐條網址寫回 `filings`。核准只代表搜尋結果拿掉，案件不結案（網頁還在就繼續走主機商） |
 | 每 8 小時 | 需要你的新案件才傳 Telegram（`logs/.human_notified.json`） |
-| 每週一 10:00 | `weekly()`：重算站政策 → 縮圖參考庫 → `discover.run()`（站內巡查＋縮圖；已知盜版站且對得到片名或縮圖的**直接成案** `discover.auto_file`，其餘列候選）→ `check_all()` 查網頁在不在（結果寫 `url_checks`；filemoon 問 API）→ `sr.bing_check()` 開 Bing 案件頁看狀態 → `sr.handle_rejections()`（被拒第一次換說法重送，第二次 gave_up）→ `sr.sync_queue()` → `sr.bing_submit()`（Playwright 填表，每張間隔 35 秒，失敗重試 3 次，欄位核對不過就停）→ `sr.google_submit()`（專用 Chrome；沒登入回 login_needed）→ Telegram：結果＋「要你處理」。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
+| 每週一 10:00 | `weekly()`：重算站政策 → 縮圖參考庫 → `discover.run()`（站內巡查＋縮圖；已知盜版站且對得到片名或縮圖的**直接成案** `discover.auto_file`，其餘列候選）→ `check_all()` 查網頁在不在（結果寫 `url_checks`；filemoon 問 API）→ `sr.bing_check()` 開 Bing 案件頁看狀態 → `sr.handle_rejections()`（被拒第一次換說法重送，第二次 gave_up）→ `sr.sync_queue()` → `sr.bing_submit()`（Playwright 填表，每張間隔 35 秒，失敗重試 3 次，欄位核對不過就停）→ `sr.google_submit()`（專用 Chrome；沒登入回 login_needed）→ Telegram：已解決／自動進行中／要你處理三個數字＋有變化的連結各一行＋要你處理的事。錯過 3 天內補跑；重開機後超過 7 天沒跑會補 |
 
 `filings` 表（`search_removal.py`）：每條網址 × 每個搜尋引擎一筆，state＝queued／sent／approved／rejected／gave_up／gone，ticket＝Google 檢舉編號或 Bing 案件編號。**網頁還在不在不拿來判斷搜尋引擎有沒有處理**（12-11 教訓）。Google 送出 30 天沒回＝逾期。
 Google 專用瀏覽器：`~/.jaofilm-dmca-chrome` 的 Default 設定檔（跟 X 共用），jao@jaofilm.com 已登入（12-11）。`GoogleBrowser` 用真的 Chrome 開（`--remote-debugging-port=9223`，無畫面）再用 CDP 接上；Playwright 自己開的讀不到登入。登入視窗開著就直接接那個視窗。儀表板「開 Google 登入視窗」也開 9223。
@@ -40,6 +45,7 @@ Google 專用瀏覽器：`~/.jaofilm-dmca-chrome` 的 Default 設定檔（跟 X 
 |------|------|
 | `app.py` | **Flask Dashboard**（port 5002，主入口）|
 | `templates/index.html` | Dashboard UI（要你決定／本週要貼／成績）|
+| `progress.py` | 每條連結一張卡：三格進度、下一步日期、時間軸；`backfill()` 補舊資料 |
 | `search_removal.py` | 搜尋引擎下架：`filings` 狀態表、Bing 自動填表與查案件頁、Google 回信解析、被拒重送、Google 專用瀏覽器 |
 | `filing.py` | 建案＋站政策（`file_case`、`relearn_policies`），儀表板與巡查都走這裡 |
 | `discover.py` | 每週 Google 巡查（DataForSEO）→ 候選、成績、搜尋側結案；再跑站內巡查；`--dry-run` 只印查詢 |

@@ -91,6 +91,39 @@ def init():
         conn.execute("""CREATE TABLE IF NOT EXISTS url_checks (
             url TEXT PRIMARY KEY, verdict TEXT, code INTEGER, checked TEXT)""")
 
+EVENTS_SQL = """CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER, lane TEXT NOT NULL,
+    day TEXT NOT NULL, text TEXT NOT NULL, ts TEXT NOT NULL,
+    UNIQUE(case_id, lane, day, text))"""
+
+
+def add_event(case_id, lane, text, day=None):
+    """時間軸一行（12-11）：lane＝page（網頁本身）／google／bing／case。同一天同一句只記一次。
+    案件備註會被覆蓋，處理經過只靠這張表留下來。"""
+    if not case_id or not text:
+        return
+    from datetime import datetime
+    with _conn() as conn:
+        conn.execute(EVENTS_SQL)
+        conn.execute("INSERT OR IGNORE INTO events (case_id, lane, day, text, ts) VALUES (?,?,?,?,?)",
+                     (case_id, lane, day or date.today().isoformat(), text.strip()[:300],
+                      datetime.now().isoformat(timespec="seconds")))
+
+
+def events(case_id=None, since_ts=None, after_id=None):
+    with _conn() as conn:
+        conn.execute(EVENTS_SQL)
+        conn.row_factory = sqlite3.Row
+        sql, args = "SELECT * FROM events WHERE 1=1", []
+        if case_id is not None:
+            sql += " AND case_id=?"; args.append(case_id)
+        if since_ts:
+            sql += " AND ts>=?"; args.append(since_ts)
+        if after_id is not None:
+            sql += " AND id>?"; args.append(after_id)
+        return [dict(r) for r in conn.execute(sql + " ORDER BY day, id", args)]
+
+
 def add(url, film_title, inv, extra_urls=None, batch_id=None, film_url=None):
     init()
     extra_json = _json.dumps(extra_urls) if extra_urls else None
@@ -148,6 +181,8 @@ def update(case_id, status, notes=None):
             conn.execute("UPDATE cases SET status=? WHERE id=?", (status, case_id))
         if notes:
             conn.execute("UPDATE cases SET notes=? WHERE id=?", (notes, case_id))
+    add_event(case_id, "page", notes or {"removed": "確認下架", "ignored": "不追了",
+                                          "closed": "結案"}.get(status, ""))
 
 def set_pending_action(case_id, action_dict):
     """存待確認動作（JSON），action_dict = {type, to, subject, body}"""

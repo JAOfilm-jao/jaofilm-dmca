@@ -177,3 +177,4 @@ Claude 反駁、Gemini 同意修正的：
 - Google 自動填表已寫好並試填通過（沒送出）。
 - 12-11 晚：Google 名字定為本名 CHIH WEI JAO。10 條填錯的已重送（報表 0-3286000042110，自動送出第一張）。第一次試送時工具誤判成功（實際沒送出），已改成只認 Google 回傳的報表編號，另加「3 天後記錄頁找不到就重送」。
 - 12-11 晚：Wilson 從 gaymaletube（目錄站，影片放在別站）找到 BoyFriendTV 2 支新片：The Watcher（案 86）、BURNING BARCELONA（案 87），已送 Google（報表 2-7731000042372）與 Bing。巡站沒抓到的原因：BoyFriendTV 擋自動抓取，只能靠 Google 巡查（DataForSEO／Duet 待決）。片名比對原本分大小寫（Burning Barcelona 小寫網址對不上），已修。1 號案件（gaymaletube 搜尋頁）6/3 被誤判「整站無法連線」結案，已重開；站政策理由更正。
+- 12-11 晚：儀表板改成「每條連結一張卡」（Wilson：「一下主機商一下 Cloudflare 一下 Google，搞得我很混亂」）。三格固定：網頁本身、Google、Bing，每格標走到哪、下一步哪天；新增時間軸紀錄（舊資料補回）。取代原本「處理中」「完成」兩張表和搜尋引擎統計表；週報同一個格式。
