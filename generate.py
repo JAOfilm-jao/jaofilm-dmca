@@ -137,5 +137,5 @@ def generate_google_checklist(url, film_title):
 
   Signature:              {COPYRIGHT_OWNER}
 
-注意：Google 通常 7:14 天處理，完成後該 URL 不再出現在搜尋結果。
+注意：Google 通常 7 到 14 天處理，完成後該 URL 不再出現在搜尋結果。
 """
