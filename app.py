@@ -557,6 +557,8 @@ def _ping_url(url: str) -> int:
             )},
             verify=True,
         )
+        if resp.status_code == 200 and _soft_removed(url, resp):
+            return 299   # 12-12：回 200 但頁面寫已移除，或被導回首頁／別頁（盜版站刪片常這樣）
         return resp.status_code
     except _req.exceptions.SSLError:
         return -1
@@ -567,8 +569,29 @@ def _ping_url(url: str) -> int:
     except Exception:
         return -9
 
+_REMOVED_TEXT = re.compile(
+    r"video (has been|was) (removed|deleted|disabled)|this video (is no longer available|has been removed|was removed|does not exist)|"
+    r"video not found|video is not available|removed (due to|for) (a )?(copyright|dmca)|content (has been|was) removed|"
+    r"page not found|no longer available|has been deleted|影片已被刪除|影片不存在|视频已被删除|视频不存在", re.I)
+
+def _soft_removed(url, resp):
+    """200 的頁面其實已刪除：內文寫已移除，或影片編號不在最後網址裡（被導去首頁或別頁）"""
+    from urllib.parse import urlparse
+    vid = re.search(r"/(\d{3,})(?:/|$)", urlparse(url).path)
+    if vid and vid.group(1) not in resp.url:
+        return True
+    head = resp.text[:200000]
+    title = re.search(r"<title[^>]*>(.*?)</title>", head, re.I | re.S)
+    if title and _REMOVED_TEXT.search(title.group(1)):
+        return True
+    body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", head, flags=re.I | re.S)
+    body = re.sub(r"<[^>]+>", " ", body)
+    return bool(_REMOVED_TEXT.search(body)) and not re.search(r"<video|og:video", head, re.I)
+
 def _code_to_verdict(code: int):
     """(verdict, label) from HTTP status code"""
+    if code == 299:
+        return "removed", "頁面已移除（顯示已刪除或被導走）"
     if code == 404:
         return "removed", "404：已刪除"
     if code == 410:
@@ -598,10 +621,13 @@ def _get_extra_urls_from_notice(case_id: int, domain: str) -> list:
         candidates = list(notices_dir.glob(f"*_{domain_safe}_google.txt"))
     if not candidates:
         return []
+    row = (tracker.query("SELECT url FROM cases WHERE id=?", (case_id,)) or [None])[0]
     text = candidates[0].read_text(encoding="utf-8", errors="ignore")
-    urls = _re.findall(r'https?://\S+', text)
+    if row and row["url"].split("?")[0].rstrip("/") not in text:
+        return []   # 12-12：同網域的舊 notice 不一定是這個案件的（案 86/87 曾被塞進案 47 的網址）
+    urls = _re.findall(r'https?://[^\s)>\]]+', text)
     return [u.rstrip('.,;\n') for u in urls
-            if "google.com" not in u.lower() and "support.google" not in u.lower()]
+            if "google.com" not in u.lower() and "support.google" not in u.lower() and "jaofilm.com" not in u.lower()]
 
 
 def check_all():
