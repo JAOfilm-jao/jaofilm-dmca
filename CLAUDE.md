@@ -25,9 +25,9 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 
 ## 寄信走哪裡（12-12 Wilson 定）
 
-- **對話裡寄的 DMCA 信**（像 12-12 寄 TubeTraffic 那種）：用 Claude 的 Gmail 連接器（jao@jaofilm.com）寄，Wilson 在寄件備份看得到，回信接在同一串。先照常把信存成 `notices/<日期>_<網域>_<類型>.txt`，寄出後補三件事：`mailer.mark_sent(路徑)`、`tracker.add_event(案號, "page", "寄 DMCA 給…")`、需要時更新 `sites.reason`。寄出前一樣要 Wilson 說好。
-- **每週自動寄的信**：還走 Mailgun（`mailer.py`），每封密件副本給 jao@jaofilm.com 留底。等 Wilson 建好 Gmail 應用程式密碼（`jao-secret set jaofilm-dmca GMAIL_APP_PASSWORD`）再改成 Gmail SMTP，同時拿掉密件副本。
-<!-- next 5m 確認 v2 u0 :: DMCA 自動寄信改走 Gmail :: 在 myaccount.google.com/apppasswords 用 jao@jaofilm.com 建一組應用程式密碼（名稱 DMCA tool），然後跟 Claude 說 -->
+DMCA 信一律從 jao@jaofilm.com 的 Gmail 寄：Wilson 在寄件備份看得到，回信接在同一串。
+- **程式寄**（`mailer.send_email`，含每週自動）：Gmail SMTP，`.env` 的 `GMAIL_APP_PASSWORD`（應用程式密碼，程式只取 16 個字母）。寄件人是 jao@jaofilm.com（info@ 不是這個帳號的寄件別名，Gmail 會改掉）。沒有這個密碼時才退回 Mailgun，並密件副本給 jao@ 留底。
+- **對話裡寄**：可以用 Claude 的 Gmail 連接器，或照樣存 `notices/` 檔再呼叫 `mailer.send_email`。寄出前要 Wilson 說好；寄出後 `tracker.add_event(案號, "page", "寄 DMCA 給…")`，需要時更新 `sites.reason`（連接器寄的還要 `mailer.mark_sent(路徑)`）。
 
 ## 自動執行的事
 

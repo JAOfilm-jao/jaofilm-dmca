@@ -45,7 +45,10 @@ SMTP_PORT = int(os.environ.get("JAO_SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("JAO_SMTP_USER", "postmaster@mg.jaofilm.com")
 SMTP_PASS = os.environ.get("JAO_SMTP_PASS", "")
 FROM_ADDR = CONTACT_EMAIL   # info@jaofilm.com
-COPY_TO   = "jao@jaofilm.com"   # 12-12：信走 Mailgun，不經 Gmail，寄件備份看不到；每封密件副本給自己留底
+COPY_TO   = "jao@jaofilm.com"   # Mailgun 備援時：信不經 Gmail，密件副本給自己留底
+# 12-12 Wilson 定：DMCA 信走 Gmail（jao@jaofilm.com 的應用程式密碼），寄件備份看得到、回信接同一串
+GMAIL_USER = "jao@jaofilm.com"
+GMAIL_PASS = "".join(c for c in os.environ.get("GMAIL_APP_PASSWORD", "") if c.isascii() and c.isalpha())   # 應用程式密碼只有 16 個字母；貼上時常夾空白或引號
 
 # ── 哪些 notice 類型可以用 email 寄 ───────────────────────────────────────────
 
@@ -193,13 +196,14 @@ def print_preview(notice, index=None, total=None):
 # ── 寄信 ─────────────────────────────────────────────────────────────────────
 
 def send_email(notice, dry_run=False):
-    if not SMTP_PASS and not dry_run:
+    if not SMTP_PASS and not GMAIL_PASS and not dry_run:
         print("❌  JAO_SMTP_PASS 未設定，請在 .env 檔加入 Mailgun 密碼")
         print("    echo 'JAO_SMTP_PASS=你的密碼' >> .env")
         return False
 
     msg = MIMEMultipart()
-    msg["From"]    = f"JAO / JAOfilm <{FROM_ADDR}>"
+    sender = GMAIL_USER if GMAIL_PASS else FROM_ADDR   # Gmail 會把寄件人改成登入的帳號，info@ 不是它的寄件別名
+    msg["From"]    = f"JAO / JAOfilm <{sender}>"
     msg["To"]      = notice["to"]
     msg["Subject"] = notice["subject"]
     msg.attach(MIMEText(notice["body"], "plain", "utf-8"))
@@ -209,11 +213,16 @@ def send_email(notice, dry_run=False):
         return True
 
     try:
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
-            server.ehlo()
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASS)
-            server.sendmail(FROM_ADDR, [notice["to"], COPY_TO], msg.as_string())   # Bcc：不寫進信頭
+        if GMAIL_PASS:
+            with smtplib.SMTP("smtp.gmail.com", 587) as server:
+                server.ehlo(); server.starttls(); server.login(GMAIL_USER, GMAIL_PASS)
+                server.sendmail(sender, [notice["to"]], msg.as_string())
+        else:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
+                server.ehlo()
+                server.starttls()
+                server.login(SMTP_USER, SMTP_PASS)
+                server.sendmail(FROM_ADDR, [notice["to"], COPY_TO], msg.as_string())   # Bcc：不寫進信頭
         print(f"  ✅ 已寄出 → {notice['to']}")
         mark_sent(notice["path"])
         return True
