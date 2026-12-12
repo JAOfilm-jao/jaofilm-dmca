@@ -101,6 +101,12 @@ def classify_email(sender: str, subject: str, body: str) -> str:
     sender_l = sender.lower()
     body_l   = body.lower()
 
+    # 12-12：網站／律師的收件確認（「收到了、會轉給客戶、30 天內決定」），記進時間軸，不是下架也不是拒絕
+    if re.search(r"we received your notification|we have received your (notice|request|report)|"
+                 r"will forward your request|no later than \d+ days|thank you for (your|taking the time)", body_l) \
+            and not any(re.search(sig, body_l) for sig in REMOVAL_SIGNALS):
+        return "ack"
+
     # Google removals 信件
     if "removals@google.com" in sender_l:
         if "已提交過" in body or "previously submitted" in body_l:
@@ -237,6 +243,12 @@ def parse_cf_host_info(body: str) -> dict:
 def find_case_by_email_body(sender: str, subject: str, body: str):
     """從 DB 找最可能對應的案件（用 domain / URL 比對）"""
     rows = tracker.list_all()
+    # 12-12：主旨（回信會帶原信主旨）裡的網域優先；內文常列一堆別站網址（例：gaymaletube 信裡列了 10 個來源站）
+    subj_domains = [d.lower() for d in re.findall(r'\b([a-zA-Z0-9-]+\.(?:com|tv|net|org|me|info|co|eu|to))\b', subject)]
+    for d in subj_domains:
+        for row in rows:
+            if (row["domain"] or "").lower() == d and row["status"] != "ignored":
+                return row
     # 先從 subject / body 抓 domain
     domains_found = re.findall(
         r'\b([a-zA-Z0-9-]+\.(?:com|tv|net|org|me|info|co))\b',
@@ -319,6 +331,9 @@ def scan_once(service, dry_run=False) -> dict:
 
         msg     = service.users().messages().get(userId="me", id=msg_id, format="full").execute()
         sender  = get_header(msg, "from")
+        if re.search(r"@jaofilm\.com", sender, re.I):   # 自己寄的（Mailgun 寄出、留底、測試信）不是回信
+            mark_processed(msg_id)
+            continue
         subject = get_header(msg, "subject")
         body    = decode_body(msg)
         kind    = classify_email(sender, subject, body)
@@ -638,6 +653,21 @@ def scan_once(service, dry_run=False) -> dict:
             print(f"      ℹ️  主機商拒絕，已記錄備註")
             mark_processed(msg_id)
             stats["denied"] += 1
+            stats["processed"] += 1
+            continue
+
+        # ── 收件確認：記進時間軸 ─────────────────────────────────────────
+        if kind == "ack":
+            case = find_case_by_email_body(sender, subject, body)
+            days = re.search(r"no later than (\d+) days", body, re.I)
+            blocked = re.search(r"will be blocked by us|temporarily\)? no longer be viewable", body, re.I)
+            name = re.sub(r"\s*<.*", "", sender).strip('" ') or sender
+            text = f"{name} 回信：已收到" + (f"，{days.group(1)} 天內決定" if days else "") + \
+                   ("；處理期間先把縮圖藏起來" if blocked else "")
+            if case and not dry_run:
+                tracker.add_event(case["id"], "page", text)
+            print(f"      📬  收件確認 → 案 {case['id'] if case else '?'}：{text}")
+            mark_processed(msg_id)
             stats["processed"] += 1
             continue
 

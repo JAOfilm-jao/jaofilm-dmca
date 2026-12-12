@@ -173,6 +173,7 @@ def update(case_id, status, notes=None):
     init()
     today = date.today().isoformat()
     with _conn() as conn:
+        prev = (conn.execute("SELECT notes FROM cases WHERE id=?", (case_id,)).fetchone() or [""])[0] or ""
         if status == "submitted":
             conn.execute("UPDATE cases SET status=?, date_submitted=? WHERE id=?", (status, today, case_id))
         elif status == "removed":
@@ -181,8 +182,9 @@ def update(case_id, status, notes=None):
             conn.execute("UPDATE cases SET status=? WHERE id=?", (status, case_id))
         if notes:
             conn.execute("UPDATE cases SET notes=? WHERE id=?", (notes, case_id))
-    add_event(case_id, "page", notes or {"removed": "確認下架", "ignored": "不追了",
-                                          "closed": "結案"}.get(status, ""))
+    new = notes[len(prev):].lstrip(" |") if notes and prev and notes.startswith(prev) else notes   # 時間軸只記新加的那句
+    add_event(case_id, "page", new or {"removed": "確認下架", "ignored": "不追了",
+                                        "closed": "結案"}.get(status, ""))
 
 def set_pending_action(case_id, action_dict):
     """存待確認動作（JSON），action_dict = {type, to, subject, body}"""
