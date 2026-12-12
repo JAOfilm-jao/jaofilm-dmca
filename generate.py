@@ -22,7 +22,6 @@ I declare under penalty of perjury that the information in this notification is 
 
 Sincerely,
 
-{COPYRIGHT_OWNER}
 {BRAND_NAME}
 {CONTACT_EMAIL}
 {WEBSITE}
@@ -33,7 +32,7 @@ def _work_block(film_title, infringing_url):
     return f"""
 COPYRIGHTED WORK:
   Title:        {film_title}
-  Owner:        {COPYRIGHT_OWNER} / {BRAND_NAME}
+  Owner:        {BRAND_NAME}
   Official URL: {WEBSITE}/films/
 
 INFRINGING CONTENT:
@@ -50,7 +49,7 @@ def generate_host(url, domain, film_title, hosting_org, abuse_email=None):
         + f"""I am the copyright owner of the audiovisual work listed below. I am writing pursuant to the Digital Millennium Copyright Act (17 U.S.C. § 512) to request immediate removal of infringing content hosted on your network.
 
 COPYRIGHT OWNER:
-  {COPYRIGHT_OWNER} / {BRAND_NAME}
+  {BRAND_NAME}
   {CONTACT_EMAIL}
   {WEBSITE}
 """
@@ -71,7 +70,7 @@ def generate_cloudflare(url, domain, film_title):
 I am requesting that Cloudflare terminate its services (proxy, CDN, and any caching) to this infringing website pursuant to the DMCA (17 U.S.C. § 512).
 
 COPYRIGHT OWNER:
-  {COPYRIGHT_OWNER} / {BRAND_NAME}
+  {BRAND_NAME}
   {CONTACT_EMAIL}
   {WEBSITE}
 """
@@ -91,7 +90,7 @@ def generate_platform(url, domain, film_title, platform_name, platform_email=Non
         + f"""I am the copyright owner of the audiovisual work described below and am requesting immediate removal of infringing content from {platform_name}.
 
 COPYRIGHT OWNER:
-  {COPYRIGHT_OWNER} / {BRAND_NAME}
+  {BRAND_NAME}
   {CONTACT_EMAIL}
   {WEBSITE}
 """
