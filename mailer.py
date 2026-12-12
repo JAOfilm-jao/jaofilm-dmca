@@ -203,7 +203,7 @@ def send_email(notice, dry_run=False):
 
     msg = MIMEMultipart()
     sender = FROM_ADDR   # info@：12-12 已設成 jao@jaofilm.com 的 Gmail 寄件別名，走 Gmail 也保留
-    msg["From"]    = f"JAO / JAOfilm <{sender}>"
+    msg["From"]    = f"JAOfilm <{sender}>"   # 12-12 Wilson：寄件人名稱只要 JAOfilm
     msg["To"]      = notice["to"]
     msg["Subject"] = notice["subject"]
     msg.attach(MIMEText(notice["body"], "plain", "utf-8"))
