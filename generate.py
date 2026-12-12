@@ -9,7 +9,7 @@ def _header(to_name):
 
 To: {to_name}
 
-RE: DMCA Takedown Notice – Copyright Infringement
+RE: DMCA Takedown Notice: Copyright Infringement
 
 ---
 """
@@ -57,7 +57,7 @@ def generate_host(url, domain, film_title, hosting_org, abuse_email=None, film_u
     if abuse_email:
         to_line += f"\n{abuse_email}"
     return (
-        f"Subject: DMCA Takedown Notice – {domain}\n\n"
+        f"Subject: DMCA Takedown Notice: {domain}\n\n"
         + _header(to_line)
         + f"""I am the copyright owner of the audiovisual work listed below. I am writing pursuant to the Digital Millennium Copyright Act (17 U.S.C. § 512) to request immediate removal of infringing content hosted on your network.
 
@@ -76,7 +76,7 @@ Please remove or disable access to the infringing material immediately.
 
 def generate_cloudflare(url, domain, film_title, film_url=None):
     return (
-        f"Subject: DMCA Takedown Notice – Cloudflare-Proxied Infringement at {domain}\n\n"
+        f"Subject: DMCA Takedown Notice: Cloudflare-Proxied Infringement at {domain}\n\n"
         + _header("Cloudflare Trust & Safety\nabuse@cloudflare.com")
         + f"""I am the copyright owner of the audiovisual work described below. The domain {domain} is distributing my copyrighted content without authorization and appears to be using Cloudflare's proxy/CDN services.
 
@@ -98,7 +98,7 @@ def generate_platform(url, domain, film_title, platform_name, platform_email=Non
     if platform_email:
         to_line += f"\n{platform_email}"
     return (
-        f"Subject: DMCA Copyright Infringement Notice – {film_title or domain}\n\n"
+        f"Subject: DMCA Copyright Infringement Notice: {film_title or domain}\n\n"
         + _header(to_line)
         + f"""I am the copyright owner of the audiovisual work described below and am requesting immediate removal of infringing content from {platform_name}.
 
@@ -116,7 +116,7 @@ Please remove the infringing content and prevent re-upload.
     )
 
 def generate_google_checklist(url, film_title):
-    return f"""GOOGLE DMCA – 行動清單
+    return f"""GOOGLE DMCA: 行動清單
 ================================
 
 提交頁面：https://support.google.com/legal/troubleshooter/1114905
@@ -137,5 +137,5 @@ def generate_google_checklist(url, film_title):
 
   Signature:              {COPYRIGHT_OWNER}
 
-注意：Google 通常 7–14 天處理，完成後該 URL 不再出現在搜尋結果。
+注意：Google 通常 7:14 天處理，完成後該 URL 不再出現在搜尋結果。
 """
