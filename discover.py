@@ -120,7 +120,7 @@ def pirate_sites():
     return out
 
 
-def auto_file(cand_url, film, why):
+def auto_file(cand_url, film, why, verified=False):
     """明顯的盜版直接成案，不問 Wilson（12-11 流程重做）：已知盜版站＋對得到是哪部片。
     回傳 case_id；失敗留在候選給 Wilson 看。"""
     import filing
@@ -128,7 +128,7 @@ def auto_file(cand_url, film, why):
         if filing.find_duplicate(cand_url):
             return None
         cid = filing.file_case(cand_url, film["title"], film_url=film.get("url"), film_slug=film.get("id"),
-                               source=f"自動（{why}）")
+                               source=f"自動（{why}）", verified=verified)
         tracker.execute("UPDATE candidates SET status='confirmed', decided_date=?, case_id=? WHERE url=?",
                         (date.today().isoformat(), cid, cand_url))
         return cid
@@ -261,7 +261,8 @@ def site_run(films):
         known.add(tracker.normalize_url(url))
         named = match_film(f"{it['title']} {url}", films)
         why = "已知盜版站，" + ("標題對到片名" if named else "縮圖對到母檔")
-        if film and it["domain"] in sites and (named or fp_ok) and auto_file(url, film, why):
+        if film and it["domain"] in sites and (named or fp_ok) and auto_file(url, film, why,
+                                                                              verified=bool(fp_ok and _film_by_code(films, fp["code"]) is film)):
             auto += 1
         else:
             new_cands += 1

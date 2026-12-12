@@ -138,7 +138,7 @@
   {% macro link_card(c) %}
   <details class="lk lk-{{ c.overall }}">
     <summary>
-      <div class="lk-head"><b>{{ c.domain }}</b><span class="d-dim">{{ c.film }}・案 {{ c.id }}</span>
+      <div class="lk-head"><b>{{ c.domain }}</b><span class="d-dim">{{ c.film }}{% if c.film_unsure %}（片名未確認）{% endif %}・案 {{ c.id }}</span>
         <span class="lk-badge">{{ {'me': '要你', 'auto': '自動進行中', 'done': '已解決'}[c.overall] }}</span></div>
       {% for name, l in c.lanes %}
       <div class="lk-row"><span class="lk-lane">{{ name }}</span>
@@ -153,6 +153,7 @@
         {% else %}<li class="d-dim">還沒有紀錄</li>{% endfor %}
       </ol>
       <div class="d-acts2">
+        {% if c.film_unsure %}<button class="b-link" onclick="filmOk({{ c.id }})" title="點開連結看過，確定是這部片">片名正確</button>{% endif %}
         {% if c.overall == 'done' %}<button class="b-link" onclick="reopenCase({{ c.id }}, this)" title="網址又出現了">重開</button>
         {% else %}<button class="b sm" onclick="setStatus({{ c.id }}, 'removed')">我確認已下架</button>
         <button class="b-link" onclick="setStatus({{ c.id }}, 'ignored')">不追了</button>{% endif %}
@@ -260,6 +261,7 @@ async function googleLogin(btn) {
   try { await post("/google-login", {}); toast("已開專用 Chrome，登入完關掉視窗"); } catch (e) { alert(e.message); btn.disabled = false; }
 }
 async function setPolicy(domain, policy) { try { await post("/site-policy", { domain, policy }); toast("已更新"); } catch (e) { alert(e.message); } }
+async function filmOk(id) { await fetch(`/film-ok/${id}`, { method: "POST" }); location.reload(); }
 async function setStatus(id, status) {
   const fd = new FormData(); fd.append("status", status);
   await fetch(`/update/${id}`, { method: "POST", body: fd }); location.reload();

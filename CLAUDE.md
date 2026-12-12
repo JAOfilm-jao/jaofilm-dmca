@@ -23,6 +23,13 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 時間軸 `events` 表（`tracker.add_event`）：案件備註會被覆蓋，處理經過只靠這張表。會寫入的地方：`tracker.update`（建案、寄信、下架、不追）、`search_removal._set`（Google／Bing 狀態變動）與 `mark_sent`（送出、重送）、`check_all`（網頁檢查結果有變才記）。同一案有多條網址時，每行前面標 `…/videos/665` 這種短網址。`progress.backfill()` 從舊資料補（可重跑，不會重複）。
 跟 Wilson 回報也用卡片的說法：幾條已解決、幾條自動進行中、幾條要你處理，有變化的連結各一行；不要一下主機商一下 Cloudflare 地講。週報（`weekly()`）同一個格式。
 
+## 片名要確認過才寫進信裡（12-12）
+
+12-11、12-12 寄給 Cloudflare 和 TubeTraffic 的信把「The Men／Fellows No.6」（盜版站把 TheBoys No.6 改的名）寫成 JAOfilm No.6，巴塞隆納那條 Wilson 也說對錯。原因：只看盜版站標題就認片。
+- `cases.film_verified`：'1'＝確認過（縮圖對到同一部母檔，或 Wilson 在表單自己選片，或卡片上按「片名正確」）。
+- 沒確認的：主機商／Cloudflare／平台信只寫「an original JAOfilm film」＋片庫網址；Google／Bing 用片庫通稱。不再從盜版網址猜片名（`search_removal._film_for`）。
+- 卡片標「（片名未確認）」；手寫的信（像 gaymaletube 那封）也照這條：沒確認的寫盜版站原標題＋「JAOfilm 原創作品」，不要自己對片名。
+
 ## 寄信走哪裡（12-12 Wilson 定）
 
 DMCA 信一律從 jao@jaofilm.com 的 Gmail 寄：Wilson 在寄件備份看得到，回信接在同一串。

@@ -96,11 +96,10 @@ def _clean(u):
     return u.strip().rstrip(".,;)>]\"'")
 
 
-def _film_for(url, case_film, films):
-    import discover
-    f = discover.match_film(url.replace("_", " ").replace("-", " "), films) or case_film
-    if f:
-        return f["url"], f["title"]
+def _film_for(url, case_film, films, verified=False):
+    # 12-12：不再從盜版網址猜片名（會亂標）；案件片名確認過才寫片名，否則用片庫通稱
+    if case_film and verified:
+        return case_film["url"], case_film["title"]
     return CATALOG_URL, "JAOfilm series (multiple episodes)"
 
 
@@ -123,7 +122,7 @@ def sync_queue():
             u = _clean(u)
             if not u.startswith("http") or filing.is_legitimate(u):
                 continue
-            film_url, film_title = _film_for(u, case_film, films)
+            film_url, film_title = _film_for(u, case_film, films, verified=c.get("film_verified") == "1")
             for e in ENGINES:
                 if (e, u) in have:
                     continue

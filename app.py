@@ -265,7 +265,8 @@ def decide_candidate(cand_id):
             try:
                 cid = filing.file_case(cand["url"], film.get("title") or cand.get("film_title") or "JAOfilm series",
                                        film_url=film.get("url") or cand.get("film_url"),
-                                       film_slug=film.get("id") or cand.get("film_slug"), source="巡查")
+                                       film_slug=film.get("id") or cand.get("film_slug"), source="巡查",
+                                       verified=bool(cand.get("fp_code") and film.get("code") == cand.get("fp_code")))
                 tracker.execute("UPDATE candidates SET status='confirmed', case_id=? WHERE id=?", (cid, cand_id))
             except Exception as e:
                 tracker.execute("UPDATE candidates SET status='new' WHERE id=?", (cand_id,))
@@ -343,7 +344,8 @@ def add_case():
 
     def work():
         try:
-            filing.file_case(url, film_title, film_url=film_url, film_slug=film_slug)
+            filing.file_case(url, film_title, film_url=film_url, film_slug=film_slug,
+                             verified=bool(film_slug))   # Wilson 在表單選了片才算確認
         except Exception as e:
             print(f"[file_case error] {url}: {e}")
 
@@ -359,6 +361,15 @@ def update_case(case_id):
     if status:
         tracker.update(case_id, status, notes or None)
     return redirect(url_for("index"))
+
+
+@app.route("/film-ok/<int:case_id>", methods=["POST"])
+def film_ok(case_id):
+    """Wilson 看過影片，確認片名對（12-12）：之後的信和搜尋引擎申訴才寫片名"""
+    tracker.execute("UPDATE cases SET film_verified='1' WHERE id=?", (case_id,))
+    title = (tracker.query("SELECT film_title FROM cases WHERE id=?", (case_id,)) or [{"film_title": ""}])[0]["film_title"]
+    tracker.add_event(case_id, "case", f"Wilson 確認片名：{title}")
+    return jsonify({"ok": True})
 
 
 @app.route("/fill-twitter/<int:case_id>", methods=["POST"])
@@ -529,7 +540,8 @@ def add_bulk():
                 if filing.find_duplicate(url) or filing.is_legitimate(url):
                     print(f"[bulk skip] {url}")
                     continue
-                filing.file_case(url, film_title, film_url=film_url, film_slug=film_slug, batch_id=batch_id)
+                filing.file_case(url, film_title, film_url=film_url, film_slug=film_slug, batch_id=batch_id,
+                                 verified=bool(film_slug))
             except Exception as e:
                 print(f"[bulk error] {url}: {e}")
 

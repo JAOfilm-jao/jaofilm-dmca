@@ -74,11 +74,16 @@ def relearn_policies():
     return changes
 
 
-def file_case(url, film_title, film_url=None, film_slug=None, batch_id=None, source="手動"):
-    """建案＋依政策寄信。回傳 case_id。呼叫前要先查重與排除合法來源。"""
+def file_case(url, film_title, film_url=None, film_slug=None, batch_id=None, source="手動", verified=False):
+    """建案＋依政策寄信。回傳 case_id。呼叫前要先查重與排除合法來源。
+    verified（12-12）：片名確認過（縮圖對到母檔，或 Wilson 自己選的片）才寫進信裡；
+    只靠盜版站標題對到的不算（盜版站會亂標，曾把 TheBoys No.6 對成 JAOfilm No.6）。"""
     inv = investigate(url)
     inv["domain"] = tracker.domain_of(url)
     case_id = tracker.add(url, film_title, inv, batch_id=batch_id, film_url=film_url)
+    tracker.execute("UPDATE cases SET film_verified=? WHERE id=?", ("1" if verified else "0", case_id))
+    tracker.add_event(case_id, "case", f"片名 {film_title}：" + ("已確認" if verified else "只看盜版站標題，信裡不寫片名"))
+    named, named_url = (film_title, film_url) if verified else (None, None)
     today = date.today().strftime("%Y-%m-%d")
     safe = inv["domain"].replace(".", "_").replace("/", "_")
     notices = HERE / "notices"
@@ -90,17 +95,17 @@ def file_case(url, film_title, film_url=None, film_slug=None, batch_id=None, sou
     if platform:
         if platform.get("email") and not is_x(platform.get("name")):
             (notices / f"{today}_{safe}_platform.txt").write_text(
-                generate_platform(url, inv["domain"], film_title, platform["name"]))
+                generate_platform(url, inv["domain"], named, platform["name"], film_url=named_url))
             sent = "平台 email"
         elif is_x(platform.get("name")):
             sent = "X 走線上表單"
     elif policy == "email":
         if inv["abuse_emails"]:
             (notices / f"{today}_{safe}_host.txt").write_text(generate_host(
-                url, inv["domain"], film_title, inv["hosting_org"], inv["abuse_emails"][0]))
+                url, inv["domain"], named, inv["hosting_org"], inv["abuse_emails"][0], film_url=named_url))
         if inv["is_cloudflare"]:
             (notices / f"{today}_{safe}_cloudflare.txt").write_text(
-                generate_cloudflare(url, inv["domain"], film_title))
+                generate_cloudflare(url, inv["domain"], named, film_url=named_url))
         sent = "主機商／CF email"
     else:
         sent = "此站只送搜尋引擎（主機商不回應）"

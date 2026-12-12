@@ -28,18 +28,31 @@ Sincerely,
 Date: {_today()}
 """
 
-def _work_block(film_title, infringing_url):
+UNVERIFIED = "an original JAOfilm film"   # 12-12：片名沒確認（只看盜版站標題）就不寫片名，寫錯會被當成無效通知
+
+def _name(film_title):
+    return f'"{film_title}"' if film_title else "this film"
+
+def _work_block(film_title, infringing_url, film_url=None):
+    if not film_title:
+        return f"""
+COPYRIGHTED WORK:
+  An original film produced and exclusively owned by {BRAND_NAME} (catalog: {WEBSITE}/films/)
+
+INFRINGING CONTENT:
+  {infringing_url}
+"""
     return f"""
 COPYRIGHTED WORK:
   Title:        {film_title}
   Owner:        {BRAND_NAME}
-  Official URL: {WEBSITE}/films/
+  Official URL: {film_url or WEBSITE + "/films/"}
 
 INFRINGING CONTENT:
   {infringing_url}
 """
 
-def generate_host(url, domain, film_title, hosting_org, abuse_email=None):
+def generate_host(url, domain, film_title, hosting_org, abuse_email=None, film_url=None):
     to_line = f"Abuse Department, {hosting_org}"
     if abuse_email:
         to_line += f"\n{abuse_email}"
@@ -53,15 +66,15 @@ COPYRIGHT OWNER:
   {CONTACT_EMAIL}
   {WEBSITE}
 """
-        + _work_block(film_title, url)
-        + f"""The above URL is distributing my copyrighted film "{film_title}" without any authorization or license from me. I have not granted permission to {domain} or its operators to host, stream, or distribute this content.
+        + _work_block(film_title, url, film_url)
+        + f"""The above URL is distributing {"my copyrighted film " + _name(film_title) if film_title else "my copyrighted film"} without any authorization or license from me. I have not granted permission to {domain} or its operators to host, stream, or distribute this content.
 
 Please remove or disable access to the infringing material immediately.
 """
         + _footer()
     )
 
-def generate_cloudflare(url, domain, film_title):
+def generate_cloudflare(url, domain, film_title, film_url=None):
     return (
         f"Subject: DMCA Takedown Notice – Cloudflare-Proxied Infringement at {domain}\n\n"
         + _header("Cloudflare Trust & Safety\nabuse@cloudflare.com")
@@ -74,18 +87,18 @@ COPYRIGHT OWNER:
   {CONTACT_EMAIL}
   {WEBSITE}
 """
-        + _work_block(film_title, url)
-        + f"""The website at {domain} is hosting/streaming my copyrighted film "{film_title}" without my authorization. I have not licensed this content to {domain} or any of its operators.
+        + _work_block(film_title, url, film_url)
+        + f"""The website at {domain} is hosting/streaming {"my copyrighted film " + _name(film_title) if film_title else "my copyrighted film"} without my authorization. I have not licensed this content to {domain} or any of its operators.
 """
         + _footer()
     )
 
-def generate_platform(url, domain, film_title, platform_name, platform_email=None):
+def generate_platform(url, domain, film_title, platform_name, platform_email=None, film_url=None):
     to_line = f"{platform_name} DMCA / Content Team"
     if platform_email:
         to_line += f"\n{platform_email}"
     return (
-        f"Subject: DMCA Copyright Infringement Notice – {film_title}\n\n"
+        f"Subject: DMCA Copyright Infringement Notice – {film_title or domain}\n\n"
         + _header(to_line)
         + f"""I am the copyright owner of the audiovisual work described below and am requesting immediate removal of infringing content from {platform_name}.
 
@@ -94,8 +107,8 @@ COPYRIGHT OWNER:
   {CONTACT_EMAIL}
   {WEBSITE}
 """
-        + _work_block(film_title, url)
-        + f"""This video has been uploaded to {platform_name} without my authorization. I have not licensed "{film_title}" to {platform_name} or any of its users. This content is exclusively available through my official channels.
+        + _work_block(film_title, url, film_url)
+        + f"""This video has been uploaded to {platform_name} without my authorization. I have not licensed {_name(film_title)} to {platform_name} or any of its users. This content is exclusively available through my official channels.
 
 Please remove the infringing content and prevent re-upload.
 """

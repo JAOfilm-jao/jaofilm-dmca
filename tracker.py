@@ -67,7 +67,8 @@ def init():
         # 2026-12-11 策略 v1（STRATEGY.md）：搜尋引擎這一側的狀態
         #   search_state: to_paste（待貼 Google／Bing）→ pasted → gone（搜尋結果已看不到）
         #                 rejected（Google 拒絕）；X 案件為 NULL（不送搜尋引擎）
-        for col in ("search_state", "google_pasted", "bing_pasted", "serp_last_seen", "film_slug"):
+        # film_verified（12-12）：片名是否確認過（縮圖對到母檔或 Wilson 確認）；沒確認的信裡不寫片名
+        for col in ("search_state", "google_pasted", "bing_pasted", "serp_last_seen", "film_slug", "film_verified"):
             if col not in cols:
                 conn.execute(f"ALTER TABLE cases ADD COLUMN {col} TEXT")
         # 站：policy = email（主機商有回應，照寄）／search_only（寄了沒用，只送搜尋引擎）／benign（不是盜版站）

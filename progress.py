@@ -186,6 +186,8 @@ def cards(human=lambda c: False, today=None):
         waits = [l["wait"] for _, l in lanes if l.get("wait")]
         out.append({"id": c["id"], "domain": c["domain"] or tracker.domain_of(c["url"]), "url": c["url"],
                     "film": c["film_title"] or "", "overall": overall, "lanes": lanes,
+                    "film_unsure": bool(c["film_title"]) and "series" not in c["film_title"].lower()
+                                   and c["film_title"] != "JAOfilm" and (dict(c).get("film_verified") != "1"),
                     "next_day": min(waits) if waits else None,
                     "events": sorted(evs, key=lambda e: (e["day"], e["id"]), reverse=True)})
     rank = {"me": 0, "auto": 1, "done": 2}
