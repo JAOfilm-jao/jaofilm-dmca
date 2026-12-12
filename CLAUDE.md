@@ -23,6 +23,12 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 時間軸 `events` 表（`tracker.add_event`）：案件備註會被覆蓋，處理經過只靠這張表。會寫入的地方：`tracker.update`（建案、寄信、下架、不追）、`search_removal._set`（Google／Bing 狀態變動）與 `mark_sent`（送出、重送）、`check_all`（網頁檢查結果有變才記）。同一案有多條網址時，每行前面標 `…/videos/665` 這種短網址。`progress.backfill()` 從舊資料補（可重跑，不會重複）。
 跟 Wilson 回報也用卡片的說法：幾條已解決、幾條自動進行中、幾條要你處理，有變化的連結各一行；不要一下主機商一下 Cloudflare 地講。週報（`weekly()`）同一個格式。
 
+## 寄信走哪裡（12-12 Wilson 定）
+
+- **對話裡寄的 DMCA 信**（像 12-12 寄 TubeTraffic 那種）：用 Claude 的 Gmail 連接器（jao@jaofilm.com）寄，Wilson 在寄件備份看得到，回信接在同一串。先照常把信存成 `notices/<日期>_<網域>_<類型>.txt`，寄出後補三件事：`mailer.mark_sent(路徑)`、`tracker.add_event(案號, "page", "寄 DMCA 給…")`、需要時更新 `sites.reason`。寄出前一樣要 Wilson 說好。
+- **每週自動寄的信**：還走 Mailgun（`mailer.py`），每封密件副本給 jao@jaofilm.com 留底。等 Wilson 建好 Gmail 應用程式密碼（`jao-secret set jaofilm-dmca GMAIL_APP_PASSWORD`）再改成 Gmail SMTP，同時拿掉密件副本。
+<!-- next 5m 確認 v2 u0 :: DMCA 自動寄信改走 Gmail :: 在 myaccount.google.com/apppasswords 用 jao@jaofilm.com 建一組應用程式密碼（名稱 DMCA tool），然後跟 Claude 說 -->
+
 ## 自動執行的事
 
 | 排程 | 動作 |
