@@ -26,7 +26,7 @@ Dashboard：`http://localhost:5002`（launchd 常駐，開機自動啟動）
 ## 寄信走哪裡（12-12 Wilson 定）
 
 DMCA 信一律從 jao@jaofilm.com 的 Gmail 寄：Wilson 在寄件備份看得到，回信接在同一串。
-- **程式寄**（`mailer.send_email`，含每週自動）：Gmail SMTP，`.env` 的 `GMAIL_APP_PASSWORD`（應用程式密碼，程式只取 16 個字母）。寄件人是 jao@jaofilm.com（info@ 不是這個帳號的寄件別名，Gmail 會改掉）。沒有這個密碼時才退回 Mailgun，並密件副本給 jao@ 留底。
+- **程式寄**（`mailer.send_email`，含每週自動）：Gmail SMTP，`.env` 的 `GMAIL_APP_PASSWORD`（應用程式密碼，程式只取 16 個字母）。寄件人是 info@jaofilm.com（12-12 已設成 jao@ 的 Gmail 寄件別名；別名被刪的話 Gmail 會自動改成 jao@）。沒有這個密碼時才退回 Mailgun，並密件副本給 jao@ 留底。
 - **對話裡寄**：可以用 Claude 的 Gmail 連接器，或照樣存 `notices/` 檔再呼叫 `mailer.send_email`。寄出前要 Wilson 說好；寄出後 `tracker.add_event(案號, "page", "寄 DMCA 給…")`，需要時更新 `sites.reason`（連接器寄的還要 `mailer.mark_sent(路徑)`）。
 
 ## 自動執行的事

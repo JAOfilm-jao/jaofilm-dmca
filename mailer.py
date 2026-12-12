@@ -202,7 +202,7 @@ def send_email(notice, dry_run=False):
         return False
 
     msg = MIMEMultipart()
-    sender = GMAIL_USER if GMAIL_PASS else FROM_ADDR   # Gmail 會把寄件人改成登入的帳號，info@ 不是它的寄件別名
+    sender = FROM_ADDR   # info@：12-12 已設成 jao@jaofilm.com 的 Gmail 寄件別名，走 Gmail 也保留
     msg["From"]    = f"JAO / JAOfilm <{sender}>"
     msg["To"]      = notice["to"]
     msg["Subject"] = notice["subject"]
